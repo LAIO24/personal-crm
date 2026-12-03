@@ -40,7 +40,8 @@
     'avatarBase64',
     'updatedAt',
     'communicationStyle',
-    'nextMeetupReminder'
+    'nextMeetupReminder',
+    'isCoreNetwork'
   ];
 
   const EDGE_FIELDS = [
@@ -108,19 +109,19 @@
     const src = raw || {};
     const out = {};
     PERSON_FIELDS.forEach((field) => {
-      if (field === 'isUnfamiliar') {
+      if (field === 'isUnfamiliar' || field === 'isCoreNetwork') {
         out[field] = toBoolean(src[field]);
       } else if (field === 'customDatesJson') {
         out[field] = normalizeCustomDatesJson(src[field]);
       } else if (field === 'closeness') {
-        out[field] = String(src[field] || '').trim() || (out.isUnfamiliar ? '不熟' : '一般朋友');
+        let c = String(src[field] || '').trim();
+        if (c === '核心人脈') c = '好友';
+        out[field] = c || (out.isUnfamiliar ? '不熟' : '一般朋友');
       } else {
         out[field] = src[field] === null || src[field] === undefined ? '' : String(src[field]);
       }
     });
-    if (out.closeness === '不熟') {
-      out.isUnfamiliar = true;
-    }
+    out.isUnfamiliar = out.closeness === '不熟';
     return out;
   }
 

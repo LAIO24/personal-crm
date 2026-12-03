@@ -47,6 +47,10 @@
             <span class="nav-icon">👥</span>
             <span>人物清單</span>
           </button>
+          <button type="button" class="nav-tab" data-nav="dates">
+            <span class="nav-icon">📅</span>
+            <span>重要日期</span>
+          </button>
           <button type="button" class="nav-tab" data-nav="line">
             <span class="nav-icon">💬</span>
             <span>對話分析</span>
@@ -149,7 +153,7 @@
               <h1 id="person-view-title" class="person-view-title">人物檔案</h1>
               <div class="person-header-badges">
                 <span id="person-header-closeness-badge" class="badge-closeness">一般朋友</span>
-                <span id="person-header-unfamiliar-badge" class="badge-unfamiliar hidden">⚠ 不熟</span>
+                <span id="person-header-core-badge" class="badge-core-network hidden">⭐ 核心人脈</span>
                 <span id="person-header-updated-at" class="person-updated-text">最後更新：尚未儲存</span>
               </div>
             </div>
@@ -179,36 +183,11 @@
 
         <!-- 檢視模式（自動隱藏所有空白欄位） -->
         <div id="person-view-container" class="person-dossier-layout">
-          <!-- 置頂：下次見面必聊／待辦提醒（淡黃色便利貼） -->
-          <div id="person-view-reminder-box" class="sticky-reminder-banner hidden">
-            <div class="sticky-reminder-content">
-              <span class="sticky-reminder-icon">📌</span>
-              <div>
-                <div class="sticky-reminder-title">下次見面必聊／待辦提醒</div>
-                <div id="person-view-reminder-text" class="sticky-reminder-text"></div>
-              </div>
-            </div>
-            <button type="button" id="btn-clear-meetup-reminder" class="btn btn-outline btn-xs sticky-clear-btn">
-              ✓ 完成／清除
-            </button>
-          </div>
-
           <div id="person-view-details" class="person-dossier-layout"></div>
         </div>
 
         <!-- 編輯模式表單 -->
         <form id="person-form" class="person-dossier-layout hidden" onsubmit="return false;">
-          <!-- 置頂：下次見面必聊／待辦提醒輸入框 -->
-          <div class="sticky-reminder-edit-card">
-            <label for="input-next-meetup-reminder">📌 下次見面必聊／待辦提醒（置頂便利貼）</label>
-            <input
-              type="text"
-              id="input-next-meetup-reminder"
-              class="form-control sticky-reminder-input"
-              placeholder="例如：記得問上次的日本旅遊照片、帶上次說好借他的書、問候新專案進度..."
-            >
-          </div>
-
           <!-- 第一層：基礎識別（預設展開） -->
           <div class="dossier-card">
             <div class="dossier-card-head">
@@ -239,9 +218,9 @@
                 <div class="form-group span-2">
                   <div class="label-with-toggle">
                     <label>親近程度</label>
-                    <label class="unfamiliar-toggle-pill">
-                      <input type="checkbox" id="input-is-unfamiliar">
-                      <span>標記為不熟</span>
+                    <label class="core-network-toggle-pill">
+                      <input type="checkbox" id="input-is-core-network">
+                      <span>⭐ 標記為核心人脈</span>
                     </label>
                   </div>
                   <div id="closeness-radio-group" class="closeness-radio-group">
@@ -250,8 +229,8 @@
                       <span>摯友</span>
                     </label>
                     <label class="closeness-option">
-                      <input type="radio" name="closeness" value="核心人脈">
-                      <span>核心人脈</span>
+                      <input type="radio" name="closeness" value="好友">
+                      <span>好友</span>
                     </label>
                     <label class="closeness-option">
                       <input type="radio" name="closeness" value="一般朋友" checked>
@@ -271,8 +250,8 @@
                 <!-- 公司與職稱同一行並排顯示 -->
                 <div class="company-job-row span-2">
                   <div class="form-group">
-                    <label for="input-company">公司（支援自動完成）</label>
-                    <input type="text" id="input-company" class="form-control" list="datalist-companies" placeholder="輸入或選擇公司">
+                    <label for="input-company">公司</label>
+                    <input type="text" id="input-company" class="form-control" list="datalist-companies" placeholder="輸入公司名稱（會提示已填過的公司）">
                   </div>
                   <div class="form-group">
                     <label for="input-job-title">職業 / 職稱</label>
@@ -397,8 +376,27 @@
           </details>
         </form>
 
+        <!-- 下次見面必聊／待辦提醒（置於互動紀錄區上方，檢視模式可直接填寫與儲存） -->
+        <div id="person-meetup-reminder-card" class="sticky-reminder-inline-card">
+          <div class="sticky-reminder-inline-head">
+            <label for="input-inline-meetup-reminder">📌 下次見面必聊／待辦提醒</label>
+          </div>
+          <div class="sticky-reminder-inline-row">
+            <input
+              type="text"
+              id="input-inline-meetup-reminder"
+              class="form-control sticky-reminder-input"
+              placeholder="不用進編輯也能直接填寫，例如：記得問上次的日本旅遊照片、帶借他的書..."
+            >
+            <div class="btn-row">
+              <button type="button" id="btn-save-inline-reminder" class="btn btn-primary btn-sm">💾 儲存</button>
+              <button type="button" id="btn-clear-meetup-reminder" class="btn btn-outline btn-xs sticky-clear-btn hidden">✓ 完成／清除</button>
+            </div>
+          </div>
+        </div>
+
         <!-- 互動紀錄區 & 其他情報區（檢視與編輯模式皆可直接管理） -->
-        <div id="person-records-section" class="records-split-grid" style="margin-top:16px;">
+        <div id="person-records-section" class="records-split-grid" style="margin-top:14px;">
           <div class="dossier-card">
             <div class="dossier-card-head">
               <span class="layer-pill layer-pill-blue">Log</span>
@@ -443,7 +441,31 @@
         </div>
       </section>
 
-      <!-- ==================== VIEW 3: 通用對話分析助手 ==================== -->
+      <!-- ==================== VIEW 3: 重要日期追蹤 ==================== -->
+      <section id="view-dates" class="view-section">
+        <div class="dates-header-card">
+          <div>
+            <h1 class="dates-page-title">📅 近期重要日期與生日提醒</h1>
+            <p class="form-hint">自動彙整所有聯絡人的生日與自訂紀念日，並依距離天數由近到遠排序。</p>
+          </div>
+          <div id="dates-filter-bar" class="dates-filter-bar">
+            <button type="button" class="chip chip-all is-active" data-date-filter="all">全部近期</button>
+            <button type="button" class="chip chip-filter" data-date-filter="30d">30 天內</button>
+            <button type="button" class="chip chip-keyword" data-date-filter="birthday">🎂 僅看生日</button>
+            <button type="button" class="chip chip-keyword" data-date-filter="custom">🗓️ 自訂日期</button>
+          </div>
+        </div>
+
+        <div id="important-dates-list" class="important-dates-list"></div>
+
+        <div id="dates-empty-state" class="empty-state hidden">
+          <div class="empty-icon">📅</div>
+          <h3>目前沒有符合的重要日期</h3>
+          <p>在人物檔案中填寫「生日」或「自訂重要日期」後，系統會自動在此提醒。</p>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 4: 通用對話分析助手 ==================== -->
       <section id="view-line" class="view-section">
         <div class="person-top-bar">
           <div class="person-top-left">
@@ -606,10 +628,10 @@
         </div>
       </section>
 
-      <!-- ==================== VIEW 4: 視覺化人物關係圖 ==================== -->
+      <!-- ==================== VIEW 5: 視覺化人物關係圖 ==================== -->
       <section id="view-graph" class="view-section">
         <div class="graph-toolbar">
-          <div class="graph-toolbar-group">
+          <div class="graph-toolbar-group graph-toolbar-cluster">
             <label for="graph-cluster-select" class="toolbar-label">分群檢視：</label>
             <select id="graph-cluster-select" class="select-control select-sm">
               <option value="none">不分群（自由網路）</option>
@@ -619,16 +641,16 @@
               <option value="custom:all">套用所有自訂分群</option>
             </select>
             <button type="button" id="btn-open-custom-cluster" class="btn btn-outline btn-sm">
-              🎨 自訂分群條件
+              🎨 自訂分群
             </button>
           </div>
 
-          <div class="graph-toolbar-group">
+          <div class="graph-toolbar-group graph-toolbar-actions">
             <button type="button" id="btn-open-add-edge" class="btn btn-primary btn-sm">
-              🔗 新增關係連線
+              🔗 新增連線
             </button>
             <button type="button" id="btn-graph-relayout" class="btn btn-outline btn-sm">
-              ✨ 重新排版
+              ✨ 排版
             </button>
             <div class="zoom-btn-group">
               <button type="button" id="btn-graph-zoom-out" class="btn btn-ghost btn-sm" title="縮小">－</button>
@@ -645,8 +667,13 @@
             <p>尚無人物節點可顯示，請先於「人物清單」新增人物。</p>
           </div>
 
-          <div class="graph-hint-chip">
-            提示：可雙指縮放、拖曳節點位置；點擊「人物」查看摘要卡，點擊「連線標籤」可直接修改或刪除關係。
+          <div class="graph-hint-wrap">
+            <div id="graph-hint-popover" class="graph-hint-popover hidden">
+              可雙指縮放、拖曳節點位置；點擊「人物」查看摘要卡，點擊「連線標籤」可直接修改或刪除關係。紅框代表「⭐ 核心人脈」，虛線外框代表「不熟」。
+            </div>
+            <button type="button" id="btn-graph-hint-toggle" class="graph-hint-toggle-btn" aria-expanded="false">
+              💡 提示
+            </button>
           </div>
 
           <aside id="graph-node-card" class="graph-node-card hidden" aria-label="人物摘要卡">
@@ -658,7 +685,7 @@
                 <p id="graph-node-nickname" class="node-card-nickname"></p>
                 <div class="node-card-badges">
                   <span id="graph-node-closeness" class="badge-closeness"></span>
-                  <span id="graph-node-unfamiliar" class="badge-unfamiliar hidden">⚠ 不熟</span>
+                  <span id="graph-node-core" class="badge-core-network hidden">⭐ 核心人脈</span>
                 </div>
               </div>
             </div>
@@ -827,7 +854,11 @@
     <nav class="mobile-bottom-nav" aria-label="行動版導覽">
       <button type="button" class="mobile-nav-btn is-active" data-nav="home">
         <span>👥</span>
-        <small>人物清單</small>
+        <small>人物</small>
+      </button>
+      <button type="button" class="mobile-nav-btn" data-nav="dates">
+        <span>📅</span>
+        <small>重要日期</small>
       </button>
       <button type="button" class="mobile-nav-btn" data-nav="line">
         <span>💬</span>
@@ -839,7 +870,7 @@
       </button>
       <button type="button" class="mobile-nav-btn" data-nav="settings">
         <span>⚙️</span>
-        <small>設定備份</small>
+        <small>設定</small>
       </button>
     </nav>
   </div>
@@ -873,7 +904,7 @@
             <select id="chip-filter-field" class="form-control">
               <option value="company">公司 (company)</option>
               <option value="closeness">親近程度 (closeness)</option>
-              <option value="isUnfamiliar">是否不熟 (isUnfamiliar)</option>
+              <option value="isCoreNetwork">是否核心人脈 (isCoreNetwork)</option>
               <option value="region">居住 / 活動地區 (region)</option>
               <option value="jobTitle">職業 / 職稱 (jobTitle)</option>
               <option value="metOccasion">認識場合 (metOccasion)</option>
@@ -956,16 +987,16 @@
             <label for="quick-person-closeness">親近程度</label>
             <select id="quick-person-closeness" class="form-control">
               <option value="摯友">摯友</option>
-              <option value="核心人脈">核心人脈</option>
+              <option value="好友">好友</option>
               <option value="一般朋友" selected>一般朋友</option>
               <option value="點頭之交">點頭之交</option>
               <option value="不熟">不熟</option>
             </select>
           </div>
           <div class="form-group" style="justify-content:flex-end;">
-            <label class="unfamiliar-toggle-pill" style="align-self:flex-start;padding:7px 10px;">
-              <input type="checkbox" id="quick-person-unfamiliar">
-              <span>標記為不熟</span>
+            <label class="core-network-toggle-pill" style="align-self:flex-start;padding:7px 10px;">
+              <input type="checkbox" id="quick-person-core">
+              <span>⭐ 標記為核心人脈</span>
             </label>
           </div>
         </div>
@@ -1176,16 +1207,16 @@
               <label for="classify-new-closeness">親近程度</label>
               <select id="classify-new-closeness" class="form-control">
                 <option value="摯友">摯友</option>
-                <option value="核心人脈">核心人脈</option>
+                <option value="好友">好友</option>
                 <option value="一般朋友" selected>一般朋友</option>
                 <option value="點頭之交">點頭之交</option>
                 <option value="不熟">不熟</option>
               </select>
             </div>
             <div class="form-group" style="justify-content:flex-end;">
-              <label class="unfamiliar-toggle-pill" style="align-self:flex-start;padding:7px 12px;">
-                <input type="checkbox" id="classify-new-unfamiliar">
-                <span>標記為不熟</span>
+              <label class="core-network-toggle-pill" style="align-self:flex-start;padding:7px 12px;">
+                <input type="checkbox" id="classify-new-core">
+                <span>⭐ 標記為核心人脈</span>
               </label>
             </div>
             <div class="form-group">

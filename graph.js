@@ -185,7 +185,8 @@
     });
 
     persons.forEach((p) => {
-      const isUnfamiliar = Boolean(p.isUnfamiliar) || p.closeness === '不熟';
+      const isUnfamiliar = p.closeness === '不熟' || Boolean(p.isUnfamiliar);
+      const isCore = Boolean(p.isCoreNetwork);
       const avatarImg =
         p.avatarBase64 && p.avatarBase64.startsWith('data:image/')
           ? p.avatarBase64
@@ -196,16 +197,21 @@
         label: p.nickname ? `${p.name} (${p.nickname})` : p.name || '未命名',
         avatar: avatarImg,
         closeness: p.closeness || '一般朋友',
-        isUnfamiliar: isUnfamiliar ? 'yes' : 'no'
+        isUnfamiliar: isUnfamiliar ? 'yes' : 'no',
+        isCoreNetwork: isCore ? 'yes' : 'no'
       };
 
       if (personParentMap[p.personId]) {
         nodeData.parent = personParentMap[p.personId];
       }
 
+      const clsList = ['person-node'];
+      if (isUnfamiliar) clsList.push('is-unfamiliar');
+      if (isCore) clsList.push('is-core-network');
+
       const nodeEntry = {
         data: nodeData,
-        classes: isUnfamiliar ? 'person-node is-unfamiliar' : 'person-node'
+        classes: clsList.join(' ')
       };
 
       if (savedPositions && savedPositions[p.personId]) {
@@ -303,9 +309,17 @@
       {
         selector: 'node.person-node[isUnfamiliar="yes"]',
         style: {
-          'border-color': '#ef4444',
-          'border-width': 3,
+          'border-color': '#94a3b8',
+          'border-width': 2.5,
           'border-style': 'dashed'
+        }
+      },
+      {
+        selector: 'node.person-node[isCoreNetwork="yes"]',
+        style: {
+          'border-color': '#dc2626',
+          'border-width': 3.5,
+          'border-style': 'solid'
         }
       },
       {

@@ -7,7 +7,7 @@
 
   const CLOSENESS_ORDER = {
     摯友: 1,
-    核心人脈: 2,
+    好友: 2,
     一般朋友: 3,
     點頭之交: 4,
     不熟: 5
@@ -16,7 +16,7 @@
   const FIELD_LABELS = {
     company: '公司',
     closeness: '親近程度',
-    isUnfamiliar: '是否不熟',
+    isCoreNetwork: '是否核心人脈',
     region: '地區',
     jobTitle: '職稱',
     metOccasion: '認識場合',
@@ -48,6 +48,7 @@
     searchQuery: '',
     sortBy: 'updatedAt_desc',
     activeChipIds: [],
+    datesFilter: 'all', // 'all' | '30d' | 'birthday' | 'custom'
     editingPersonId: null,
     personViewMode: 'view', // 'view' | 'edit'
     isCreatingNewPerson: false,
@@ -157,7 +158,11 @@
   }
 
   function isPersonUnfamiliar(person) {
-    return Boolean(person.isUnfamiliar) || person.closeness === '不熟';
+    return person.closeness === '不熟' || Boolean(person.isUnfamiliar);
+  }
+
+  function isPersonCore(person) {
+    return Boolean(person && person.isCoreNetwork);
   }
 
   async function copyTextToClipboard(text) {
@@ -264,6 +269,8 @@
 
     if (viewName === 'home') {
       renderHomeView();
+    } else if (viewName === 'dates') {
+      renderDatesView();
     } else if (viewName === 'graph') {
       renderGraphView(false);
     } else if (viewName === 'settings') {
@@ -295,6 +302,8 @@
 
       if (state.currentView === 'home') {
         renderHomeView();
+      } else if (state.currentView === 'dates') {
+        renderDatesView();
       } else if (state.currentView === 'graph') {
         renderGraphView(false);
       } else if (state.currentView === 'person' && state.editingPersonId) {
@@ -347,10 +356,10 @@
     const op = chip.operator || 'equals';
     const targetVal = String(chip.value || '').trim().toLowerCase();
 
-    if (field === 'isUnfamiliar') {
-      const actual = isPersonUnfamiliar(person) ? 'true' : 'false';
+    if (field === 'isCoreNetwork') {
+      const actual = isPersonCore(person) ? 'true' : 'false';
       const wantTrue =
-        targetVal === 'true' || targetVal === '1' || targetVal === '是' || targetVal === '不熟';
+        targetVal === 'true' || targetVal === '1' || targetVal === '是' || targetVal === '核心' || targetVal === '核心人脈';
       return op === 'notContains'
         ? actual !== (wantTrue ? 'true' : 'false')
         : actual === (wantTrue ? 'true' : 'false');
@@ -463,20 +472,29 @@
     grid.innerHTML = filtered
       .map((p) => {
         const unfamiliar = isPersonUnfamiliar(p);
+        const isCore = isPersonCore(p);
         const closeness = p.closeness || '一般朋友';
         const updatedDate = formatDateOnly(p.updatedAt) || '尚未記錄';
         const hasReminder = Boolean(String(p.nextMeetupReminder || '').trim());
         const companyText = String(p.company || '').trim();
 
+        const cardClasses = ['person-card'];
+        if (isCore) cardClasses.push('is-core-card');
+        else if (unfamiliar) cardClasses.push('is-unfamiliar-card');
+
+        const avatarClasses = ['avatar-circle'];
+        if (isCore) avatarClasses.push('is-core-avatar');
+        else if (unfamiliar) avatarClasses.push('is-unfamiliar-avatar');
+
         return `
-          <article class="person-card ${unfamiliar ? 'is-unfamiliar-card' : ''}" data-person-id="${escapeHtml(p.personId)}">
+          <article class="${cardClasses.join(' ')}" data-person-id="${escapeHtml(p.personId)}">
             ${
               hasReminder
                 ? `<span class="card-reminder-pin" title="下次見面提醒：${escapeHtml(p.nextMeetupReminder)}">📌</span>`
                 : ''
             }
             <div class="person-card-top">
-              <div class="avatar-circle ${unfamiliar ? 'is-unfamiliar-avatar' : ''}">
+              <div class="${avatarClasses.join(' ')}">
                 ${renderAvatarHtml(p)}
               </div>
               <div class="person-card-title-block" style="${hasReminder ? 'padding-right:24px;' : ''}">
@@ -485,7 +503,7 @@
                 </div>
                 <div class="person-card-badges">
                   <span class="badge-closeness" data-level="${escapeHtml(closeness)}">${escapeHtml(closeness)}</span>
-                  ${unfamiliar ? '<span class="badge-unfamiliar">⚠ 不熟</span>' : ''}
+                  ${isCore ? '<span class="badge-core-network">⭐ 核心人脈</span>' : ''}
                 </div>
               </div>
             </div>
@@ -514,6 +532,202 @@
       btn.addEventListener('click', (evt) => {
         evt.stopPropagation();
         duplicatePerson(btn.dataset.dupId);
+      });
+    });
+  }
+
+  /* ==================== Important Dates View ==================== */
+
+  function computeNextAnnualOccurrence(todayStart, month, day, sourceYear) {
+    const curYear = todayStart.getFullYear();
+    let candidate = new Date(curYear, month - 1, day);
+    // 若遇 2/29 於平年溢位至 3/1，仍保留貼近日期
+    if (candidate < todayStart) {
+      candidate = new Date(curYear + 1, month - 1, day);
+    }
+    const diffMs = candidate.getTime() - todayStart.getTime();
+    const daysUntil = Math.round(diffMs / 86400000);
+    const nthYear = sourceYear && Number(sourceYear) > 1900 ? candidate.getFullYear() - Number(sourceYear) : null;
+    return { nextDate: candidate, daysUntil, nthYear };
+  }
+
+  function buildUpcomingDatesList() {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const items = [];
+
+    state.persons.forEach((p) => {
+      // 1. 生日
+      const bm = Number(p.bdayMonth);
+      const bd = Number(p.bdayDay);
+      if (bm >= 1 && bm <= 12 && bd >= 1 && bd <= 31) {
+        const { nextDate, daysUntil, nthYear } = computeNextAnnualOccurrence(
+          todayStart,
+          bm,
+          bd,
+          p.bdayYear
+        );
+        const mm = String(bm).padStart(2, '0');
+        const dd = String(bd).padStart(2, '0');
+        items.push({
+          kind: 'birthday',
+          person: p,
+          title: '🎂 生日',
+          displayDate: `${nextDate.getFullYear()}-${mm}-${dd}`,
+          detail: nthYear && nthYear > 0 ? `即將滿 ${nthYear} 歲` : `${bm} 月 ${bd} 日`,
+          daysUntil
+        });
+      }
+
+      // 2. 自訂重要日期
+      let customDates = [];
+      try {
+        const parsed = JSON.parse(p.customDatesJson || '[]');
+        if (Array.isArray(parsed)) customDates = parsed;
+      } catch (e) {
+        customDates = [];
+      }
+
+      customDates.forEach((cd) => {
+        const raw = String((cd && cd.dateStr) || '').trim();
+        if (!raw) return;
+        const label = String(cd.label || '自訂重要日期').trim();
+
+        const fullMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        const mdMatch = raw.match(/^(\d{2})-(\d{2})$/);
+
+        if (fullMatch) {
+          const y = Number(fullMatch[1]);
+          const m = Number(fullMatch[2]);
+          const d = Number(fullMatch[3]);
+          const exactDate = new Date(y, m - 1, d);
+          if (exactDate >= todayStart) {
+            const daysUntil = Math.round((exactDate.getTime() - todayStart.getTime()) / 86400000);
+            items.push({
+              kind: 'custom',
+              person: p,
+              title: `🗓️ ${label}`,
+              displayDate: raw,
+              detail: '預定日期',
+              daysUntil
+            });
+          } else {
+            const { nextDate, daysUntil, nthYear } = computeNextAnnualOccurrence(
+              todayStart,
+              m,
+              d,
+              y
+            );
+            items.push({
+              kind: 'custom',
+              person: p,
+              title: `🗓️ ${label}`,
+              displayDate: `${nextDate.getFullYear()}-${fullMatch[2]}-${fullMatch[3]}`,
+              detail: nthYear && nthYear > 0 ? `第 ${nthYear} 週年（原 ${raw}）` : raw,
+              daysUntil
+            });
+          }
+        } else if (mdMatch) {
+          const m = Number(mdMatch[1]);
+          const d = Number(mdMatch[2]);
+          const { nextDate, daysUntil } = computeNextAnnualOccurrence(todayStart, m, d, null);
+          items.push({
+            kind: 'custom',
+            person: p,
+            title: `🗓️ ${label}`,
+            displayDate: `${nextDate.getFullYear()}-${mdMatch[1]}-${mdMatch[2]}`,
+            detail: `每年 ${m} 月 ${d} 日`,
+            daysUntil
+          });
+        }
+      });
+    });
+
+    items.sort((a, b) => {
+      if (a.daysUntil !== b.daysUntil) return a.daysUntil - b.daysUntil;
+      return String(a.person.name || '').localeCompare(String(b.person.name || ''), 'zh-Hant');
+    });
+
+    return items;
+  }
+
+  function renderDatesView() {
+    const bar = $('dates-filter-bar');
+    if (bar) {
+      bar.querySelectorAll('[data-date-filter]').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.dataset.dateFilter === state.datesFilter);
+      });
+    }
+
+    let items = buildUpcomingDatesList();
+    if (state.datesFilter === '30d') {
+      items = items.filter((it) => it.daysUntil <= 30);
+    } else if (state.datesFilter === 'birthday') {
+      items = items.filter((it) => it.kind === 'birthday');
+    } else if (state.datesFilter === 'custom') {
+      items = items.filter((it) => it.kind === 'custom');
+    }
+
+    const listEl = $('important-dates-list');
+    const emptyEl = $('dates-empty-state');
+
+    if (items.length === 0) {
+      listEl.innerHTML = '';
+      emptyEl.classList.remove('hidden');
+      return;
+    }
+
+    emptyEl.classList.add('hidden');
+    listEl.innerHTML = items
+      .map((it) => {
+        const p = it.person;
+        const isCore = isPersonCore(p);
+        const unfamiliar = isPersonUnfamiliar(p);
+
+        let badgeClass = 'date-countdown-badge';
+        let badgeText = `${it.daysUntil} 天後`;
+        if (it.daysUntil === 0) {
+          badgeClass += ' is-today';
+          badgeText = '🎉 今天！';
+        } else if (it.daysUntil === 1) {
+          badgeClass += ' is-soon';
+          badgeText = '⏰ 明天';
+        } else if (it.daysUntil <= 7) {
+          badgeClass += ' is-soon';
+        } else if (it.daysUntil <= 30) {
+          badgeClass += ' is-month';
+        }
+
+        const avatarClasses = ['avatar-circle'];
+        if (isCore) avatarClasses.push('is-core-avatar');
+        else if (unfamiliar) avatarClasses.push('is-unfamiliar-avatar');
+
+        return `
+          <div class="date-reminder-card ${isCore ? 'is-core-card' : ''}" data-date-pid="${escapeHtml(p.personId)}">
+            <div class="date-reminder-left">
+              <div class="${avatarClasses.join(' ')}" style="width:42px;height:42px;font-size:0.9rem;">
+                ${renderAvatarHtml(p)}
+              </div>
+              <div class="date-reminder-info">
+                <div class="date-reminder-title">
+                  <span>${escapeHtml(p.name || '未命名')}</span>
+                  <span class="badge-closeness" data-level="${escapeHtml(p.closeness || '一般朋友')}">${escapeHtml(p.closeness || '一般朋友')}</span>
+                  ${isCore ? '<span class="badge-core-network">⭐ 核心人脈</span>' : ''}
+                </div>
+                <div class="date-reminder-sub">
+                  <strong>${escapeHtml(it.title)}</strong> · ${escapeHtml(it.displayDate)}${it.detail ? `（${escapeHtml(it.detail)}）` : ''}
+                </div>
+              </div>
+            </div>
+            <span class="${badgeClass}">${escapeHtml(badgeText)}</span>
+          </div>
+        `;
+      })
+      .join('');
+
+    listEl.querySelectorAll('.date-reminder-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        openPersonDossier(card.dataset.datePid, 'view');
       });
     });
   }
@@ -649,15 +863,18 @@
   function refreshPersonHeaderStatus() {
     let nameVal;
     let closeness;
+    let isCore;
     let unfamiliar;
 
     if (state.personViewMode === 'edit') {
       closeness = getSelectedCloseness();
-      unfamiliar = $('input-is-unfamiliar').checked || closeness === '不熟';
+      isCore = $('input-is-core-network').checked;
+      unfamiliar = closeness === '不熟';
       nameVal = $('input-name').value.trim();
     } else {
       const p = state.persons.find((x) => x.personId === state.editingPersonId);
       closeness = (p && p.closeness) || '一般朋友';
+      isCore = p ? isPersonCore(p) : false;
       unfamiliar = p ? isPersonUnfamiliar(p) : false;
       nameVal = (p && p.name) || '';
     }
@@ -670,9 +887,10 @@
     cBadge.textContent = closeness;
     cBadge.dataset.level = closeness;
 
-    $('person-header-unfamiliar-badge').classList.toggle('hidden', !unfamiliar);
+    $('person-header-core-badge').classList.toggle('hidden', !isCore);
     if ($('person-avatar-preview')) {
-      $('person-avatar-preview').classList.toggle('is-unfamiliar-avatar', unfamiliar);
+      $('person-avatar-preview').classList.toggle('is-core-avatar', isCore);
+      $('person-avatar-preview').classList.toggle('is-unfamiliar-avatar', !isCore && unfamiliar);
     }
   }
 
@@ -714,21 +932,20 @@
     return parts.join('');
   }
 
+  function syncInlineMeetupReminderUI(text) {
+    const val = String(text || '').trim();
+    $('input-inline-meetup-reminder').value = val;
+    $('btn-clear-meetup-reminder').classList.toggle('hidden', !val);
+  }
+
   function renderPersonViewMode(person) {
     if (!person) return;
 
-    // 置頂便利貼提醒
-    const reminder = String(person.nextMeetupReminder || '').trim();
-    const reminderBox = $('person-view-reminder-box');
-    if (reminder) {
-      $('person-view-reminder-text').textContent = reminder;
-      reminderBox.classList.remove('hidden');
-    } else {
-      reminderBox.classList.add('hidden');
-    }
+    syncInlineMeetupReminderUI(person.nextMeetupReminder);
 
     const detailsEl = $('person-view-details');
     const unfamiliar = isPersonUnfamiliar(person);
+    const isCore = isPersonCore(person);
     const cardsHtml = [];
 
     // 1. 第一層（僅呈現非空欄位）
@@ -759,10 +976,14 @@
       { label: '溝通風格與偏好', val: person.communicationStyle, span2: true }
     ].filter((item) => String(item.val || '').trim() !== '');
 
+    const avatarClasses = ['view-avatar-md'];
+    if (isCore) avatarClasses.push('is-core-avatar');
+    else if (unfamiliar) avatarClasses.push('is-unfamiliar-avatar');
+
     cardsHtml.push(`
       <div class="dossier-card">
         <div class="view-profile-header-block">
-          <div class="view-avatar-md ${unfamiliar ? 'is-unfamiliar-avatar' : ''}">
+          <div class="${avatarClasses.join(' ')}">
             ${renderAvatarHtml(person)}
           </div>
           <div>
@@ -1217,11 +1438,11 @@
       state.editingCustomDates = [];
     }
 
-    $('input-next-meetup-reminder').value = person.nextMeetupReminder || '';
+    syncInlineMeetupReminderUI(person.nextMeetupReminder || '');
     $('input-name').value = person.name;
     $('input-nickname').value = person.nickname;
     setSelectedCloseness(person.closeness || '一般朋友');
-    $('input-is-unfamiliar').checked = isPersonUnfamiliar(person);
+    $('input-is-core-network').checked = isPersonCore(person);
 
     $('input-met-occasion').value = person.metOccasion;
     $('select-met-year').value = person.metYear;
@@ -1310,7 +1531,8 @@
 
   function collectPersonFormObject() {
     const closeness = getSelectedCloseness();
-    const isUnfamiliar = $('input-is-unfamiliar').checked || closeness === '不熟';
+    const isCoreNetwork = $('input-is-core-network').checked;
+    const isUnfamiliar = closeness === '不熟';
 
     const cleanCustomDates = state.editingCustomDates
       .map((item) => ({
@@ -1325,8 +1547,9 @@
       personId: state.editingPersonId,
       name: $('input-name').value.trim(),
       nickname: $('input-nickname').value.trim(),
-      closeness: isUnfamiliar && closeness !== '不熟' ? '不熟' : closeness,
+      closeness,
       isUnfamiliar,
+      isCoreNetwork,
       metOccasion: $('input-met-occasion').value.trim(),
       metYear: $('select-met-year').value,
       metMonth: $('select-met-month').value,
@@ -1340,7 +1563,7 @@
       customDatesJson: JSON.stringify(cleanCustomDates),
       appearancePersonality: $('input-appearance-personality').value.trim(),
       communicationStyle: $('input-communication-style').value.trim(),
-      nextMeetupReminder: $('input-next-meetup-reminder').value.trim(),
+      nextMeetupReminder: $('input-inline-meetup-reminder').value.trim(),
       foodLikesDislikes: $('input-food-likes-dislikes').value.trim(),
       interests: $('input-interests').value.trim(),
       favoriteThingsAndGifts: $('input-favorite-things-and-gifts').value.trim(),
@@ -1408,16 +1631,22 @@
     }
   }
 
-  async function handleClearMeetupReminder() {
+  async function handleSaveInlineMeetupReminder() {
+    const val = $('input-inline-meetup-reminder').value.trim();
+    if (state.isCreatingNewPerson) {
+      const savedPerson = await saveCurrentPerson(true, false);
+      if (!savedPerson) return;
+    }
+
     const person = state.persons.find((p) => p.personId === state.editingPersonId);
     if (!person) return;
 
-    const btn = $('btn-clear-meetup-reminder');
+    const btn = $('btn-save-inline-reminder');
     btn.disabled = true;
     try {
       const updated = API.normalizePerson({
         ...person,
-        nextMeetupReminder: '',
+        nextMeetupReminder: val,
         updatedAt: API.getTodayDateStr()
       });
       const res = await API.savePerson(updated);
@@ -1426,15 +1655,19 @@
       if (idx !== -1) state.persons[idx] = saved;
       persistCache();
 
-      $('input-next-meetup-reminder').value = '';
       $('person-header-updated-at').textContent = `最後更新：${formatDateOnly(saved.updatedAt)}`;
-      renderPersonViewMode(saved);
-      showToast('已清除下次見面提醒！', 'success');
+      syncInlineMeetupReminderUI(saved.nextMeetupReminder);
+      showToast(val ? '已儲存下次見面提醒！' : '已清除下次見面提醒！', 'success');
     } catch (err) {
-      showToast(err.message || '清除提醒失敗', 'error');
+      showToast(err.message || '儲存提醒失敗', 'error');
     } finally {
       btn.disabled = false;
     }
+  }
+
+  async function handleClearMeetupReminder() {
+    $('input-inline-meetup-reminder').value = '';
+    await handleSaveInlineMeetupReminder();
   }
 
   async function duplicatePerson(personId) {
@@ -1600,12 +1833,12 @@
     const activePid = getActiveTargetIdForLine();
     const { person } = getTargetPersonAndRecords(activePid);
     if (person) {
-      const unfamiliar = isPersonUnfamiliar(person);
+      const isCore = isPersonCore(person);
       banner.className = 'line-target-banner is-locked';
       banner.innerHTML = `
         <span>🔒 目前對象：${escapeHtml(person.name)}${person.nickname ? ` (${escapeHtml(person.nickname)})` : ''}</span>
         <span class="badge-closeness" data-level="${escapeHtml(person.closeness || '一般朋友')}">${escapeHtml(person.closeness || '一般朋友')}</span>
-        ${unfamiliar ? '<span class="badge-unfamiliar">⚠ 不熟</span>' : ''}
+        ${isCore ? '<span class="badge-core-network">⭐ 核心人脈</span>' : ''}
       `;
     } else {
       banner.className = 'line-target-banner hidden';
@@ -1827,15 +2060,16 @@
       return;
     }
 
-    const isUnfamiliar =
-      $('quick-person-unfamiliar').checked || $('quick-person-closeness').value === '不熟';
-    const closeness = isUnfamiliar ? '不熟' : $('quick-person-closeness').value;
+    const closeness = $('quick-person-closeness').value || '一般朋友';
+    const isCoreNetwork = $('quick-person-core').checked;
+    const isUnfamiliar = closeness === '不熟';
 
     const newPerson = API.normalizePerson({
       personId: API.generateLocalId('p'),
       name,
       closeness,
       isUnfamiliar,
+      isCoreNetwork,
       communicationStyle: $('quick-person-style').value.trim(),
       metOccasion: $('quick-person-note').value.trim(),
       updatedAt: API.getTodayDateStr()
@@ -1857,7 +2091,7 @@
 
       $('quick-person-name').value = '';
       $('quick-person-closeness').value = '一般朋友';
-      $('quick-person-unfamiliar').checked = false;
+      $('quick-person-core').checked = false;
       $('quick-person-style').value = '';
       $('quick-person-note').value = '';
       closeModal('modal-quick-add-person');
@@ -2144,7 +2378,7 @@
 
     $('classify-new-name').value = '';
     $('classify-new-closeness').value = '一般朋友';
-    $('classify-new-unfamiliar').checked = false;
+    $('classify-new-core').checked = false;
     $('classify-new-nickname').value = sug.nickname || '';
     $('classify-new-company').value = sug.company || '';
     $('classify-new-job-title').value = sug.jobTitle || '';
@@ -2247,8 +2481,9 @@
       return;
     }
 
-    const isUnfamiliar = $('classify-new-unfamiliar').checked || $('classify-new-closeness').value === '不熟';
-    const closeness = isUnfamiliar ? '不熟' : $('classify-new-closeness').value;
+    const closeness = $('classify-new-closeness').value || '一般朋友';
+    const isCoreNetwork = $('classify-new-core').checked;
+    const isUnfamiliar = closeness === '不熟';
     const newPersonId = API.generateLocalId('p');
 
     const newPersonObj = API.normalizePerson({
@@ -2257,6 +2492,7 @@
       nickname: $('classify-new-nickname').value.trim(),
       closeness,
       isUnfamiliar,
+      isCoreNetwork,
       company: $('classify-new-company').value.trim(),
       jobTitle: $('classify-new-job-title').value.trim(),
       region: $('classify-new-region').value.trim(),
@@ -2473,7 +2709,11 @@
       callbacks: {
         onNodeTap: (personId) => showGraphNodeCard(personId),
         onEdgeTap: (edgeId) => openEdgeModal({ edgeId }),
-        onBackgroundTap: () => hideGraphNodeCard(),
+        onBackgroundTap: () => {
+          hideGraphNodeCard();
+          $('graph-hint-popover').classList.add('hidden');
+          $('btn-graph-hint-toggle').setAttribute('aria-expanded', 'false');
+        },
         onPositionsChange: (posMap) => {
           state.graphPositions = { ...state.graphPositions, ...posMap };
           API.saveGraphPositions(state.graphPositions);
@@ -2489,16 +2729,18 @@
     state.selectedGraphPersonId = personId;
 
     const unfamiliar = isPersonUnfamiliar(person);
+    const isCore = isPersonCore(person);
     const avatarEl = $('graph-node-avatar');
     avatarEl.innerHTML = renderAvatarHtml(person);
-    avatarEl.classList.toggle('is-unfamiliar-avatar', unfamiliar);
+    avatarEl.classList.toggle('is-core-avatar', isCore);
+    avatarEl.classList.toggle('is-unfamiliar-avatar', !isCore && unfamiliar);
 
     $('graph-node-name').textContent = person.name || '未命名';
     $('graph-node-nickname').textContent = person.nickname ? `暱稱 / 英文名：${person.nickname}` : '';
     const cBadge = $('graph-node-closeness');
     cBadge.textContent = person.closeness || '一般朋友';
     cBadge.dataset.level = person.closeness || '一般朋友';
-    $('graph-node-unfamiliar').classList.toggle('hidden', !unfamiliar);
+    $('graph-node-core').classList.toggle('hidden', !isCore);
 
     const meta = [person.company, person.jobTitle, person.region].filter(Boolean).join(' · ');
     $('graph-node-meta').textContent = meta || '尚未填寫公司與地區';
@@ -2974,7 +3216,22 @@
       }
     });
     $('btn-save-person').addEventListener('click', () => saveCurrentPerson(false, true));
+    $('btn-save-inline-reminder').addEventListener('click', handleSaveInlineMeetupReminder);
+    $('input-inline-meetup-reminder').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleSaveInlineMeetupReminder();
+      }
+    });
     $('btn-clear-meetup-reminder').addEventListener('click', handleClearMeetupReminder);
+
+    // 重要日期分頁篩選
+    $('dates-filter-bar').querySelectorAll('[data-date-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.datesFilter = btn.dataset.dateFilter;
+        renderDatesView();
+      });
+    });
     $('btn-delete-person').addEventListener('click', handleDeleteCurrentPerson);
     $('btn-duplicate-person').addEventListener('click', () => {
       if (state.editingPersonId) duplicatePerson(state.editingPersonId);
@@ -3007,25 +3264,14 @@
       $(fid).addEventListener('input', updateAccordionBadges);
     });
 
-    // Live reactive closeness <-> isUnfamiliar linkage
+    // 親近程度與「⭐ 標記為核心人脈」完全獨立，互不連動
     document.querySelectorAll('input[name="closeness"]').forEach((radio) => {
       radio.addEventListener('change', () => {
-        if (radio.value === '不熟') {
-          $('input-is-unfamiliar').checked = true;
-        } else {
-          state.lastNonUnfamiliarCloseness = radio.value;
-          $('input-is-unfamiliar').checked = false;
-        }
         refreshPersonHeaderStatus();
       });
     });
 
-    $('input-is-unfamiliar').addEventListener('change', (e) => {
-      if (e.target.checked) {
-        setSelectedCloseness('不熟');
-      } else if (getSelectedCloseness() === '不熟') {
-        setSelectedCloseness(state.lastNonUnfamiliarCloseness || '一般朋友');
-      }
+    $('input-is-core-network').addEventListener('change', () => {
       refreshPersonHeaderStatus();
     });
 
@@ -3118,16 +3364,6 @@
       openModal('modal-quick-add-person');
       $('quick-person-name').focus();
     });
-    $('quick-person-closeness').addEventListener('change', (e) => {
-      $('quick-person-unfamiliar').checked = e.target.value === '不熟';
-    });
-    $('quick-person-unfamiliar').addEventListener('change', (e) => {
-      if (e.target.checked) {
-        $('quick-person-closeness').value = '不熟';
-      } else if ($('quick-person-closeness').value === '不熟') {
-        $('quick-person-closeness').value = '一般朋友';
-      }
-    });
     $('btn-save-quick-person').addEventListener('click', handleQuickAddPersonFromModeB);
 
     const dropzone = $('line-image-dropzone');
@@ -3202,16 +3438,6 @@
     });
     $('btn-confirm-classify-existing').addEventListener('click', handleConfirmClassifyExisting);
     $('btn-confirm-classify-new').addEventListener('click', handleConfirmClassifyNew);
-    $('classify-new-closeness').addEventListener('change', (e) => {
-      $('classify-new-unfamiliar').checked = e.target.value === '不熟';
-    });
-    $('classify-new-unfamiliar').addEventListener('change', (e) => {
-      if (e.target.checked) {
-        $('classify-new-closeness').value = '不熟';
-      } else if ($('classify-new-closeness').value === '不熟') {
-        $('classify-new-closeness').value = '一般朋友';
-      }
-    });
 
     // Graph controls
     $('graph-cluster-select').addEventListener('change', (e) => {
@@ -3227,6 +3453,11 @@
     $('btn-graph-fit').addEventListener('click', () => GRAPH.fit());
     $('btn-graph-zoom-in').addEventListener('click', () => GRAPH.zoomBy(1.25));
     $('btn-graph-zoom-out').addEventListener('click', () => GRAPH.zoomBy(0.8));
+    $('btn-graph-hint-toggle').addEventListener('click', () => {
+      const pop = $('graph-hint-popover');
+      const isHidden = pop.classList.toggle('hidden');
+      $('btn-graph-hint-toggle').setAttribute('aria-expanded', String(!isHidden));
+    });
 
     // Graph node card
     $('btn-node-card-close').addEventListener('click', hideGraphNodeCard);

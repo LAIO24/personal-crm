@@ -130,7 +130,7 @@
 
     const lines = [
       `姓名：${person.name || '未填寫'}${person.nickname ? `（暱稱/英文名：${person.nickname}）` : ''}`,
-      `親近程度：${person.closeness || '一般朋友'}${person.isUnfamiliar ? '（⚠️ 標記為不熟，請嚴格注意分寸與禮貌界線）' : ''}`
+      `親近程度：${person.closeness || '一般朋友'}${person.isCoreNetwork ? '（⭐ 核心人脈）' : ''}${person.closeness === '不熟' ? '（⚠️ 對方較不熟，請嚴格注意分寸與禮貌界線）' : ''}`
     ];
 
     if (person.company || person.jobTitle || person.region) {

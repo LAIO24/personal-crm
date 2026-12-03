@@ -275,18 +275,20 @@ textarea {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 4px 0;
+  gap: 1px;
+  padding: 4px 2px;
   cursor: pointer;
   font-weight: 600;
+  min-width: 0;
 }
 
 .mobile-nav-btn span {
-  font-size: 1.15rem;
+  font-size: 1.08rem;
 }
 
 .mobile-nav-btn small {
-  font-size: 0.72rem;
+  font-size: 0.68rem;
+  white-space: nowrap;
 }
 
 .mobile-nav-btn.is-active {
@@ -719,6 +721,11 @@ textarea.form-control {
   color: #be185d;
 }
 
+.badge-closeness[data-level="好友"] {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
 .badge-closeness[data-level="核心人脈"] {
   background: #dbeafe;
   color: #1d4ed8;
@@ -739,18 +746,32 @@ textarea.form-control {
   color: #b91c1c;
 }
 
-.badge-unfamiliar {
+.badge-core-network {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 9px;
+  gap: 3px;
+  padding: 2px 8px;
   border-radius: 999px;
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   font-weight: 800;
-  background: var(--danger);
+  background: #dc2626;
   color: #ffffff;
   letter-spacing: 0.02em;
-  box-shadow: 0 1px 4px rgba(220, 38, 38, 0.35);
+  box-shadow: 0 1px 4px rgba(220, 38, 38, 0.3);
+}
+
+.core-network-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fef2f2;
+  border: 1.5px solid #f87171;
+  color: #b91c1c;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .person-card-meta {
@@ -2608,4 +2629,261 @@ textarea.form-control {
   border: 1px solid #93c5fd;
   border-radius: var(--radius-md);
   padding: 12px 14px;
+}
+
+/* ==================== 核心人脈紅框、重要日期分頁、直覺便利貼與行動版關係圖 ==================== */
+.person-card.is-core-card {
+  border: 2px solid #dc2626;
+  background: linear-gradient(to bottom right, #ffffff, #fff5f5);
+  box-shadow: 0 2px 10px rgba(220, 38, 38, 0.14);
+}
+
+.person-card.is-core-card:hover {
+  border-color: #b91c1c;
+}
+
+.avatar-circle.is-core-avatar,
+.person-avatar-lg.is-core-avatar,
+.view-avatar-md.is-core-avatar,
+.node-card-avatar.is-core-avatar {
+  border: 2.5px solid #dc2626 !important;
+}
+
+.person-card-badges .badge-core-network {
+  padding: 1px 6px;
+  font-size: 0.68rem;
+}
+
+/* 互動紀錄區上方的直接編輯便利貼 */
+.sticky-reminder-inline-card {
+  background: #fef9c3;
+  border: 1.5px solid #fde047;
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: var(--shadow-sm);
+}
+
+.sticky-reminder-inline-head label {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #854d0e;
+}
+
+.sticky-reminder-inline-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.sticky-reminder-inline-row .form-control {
+  flex: 1 1 240px;
+}
+
+/* 重要日期分頁 */
+.dates-header-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.dates-page-title {
+  margin: 0 0 4px;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.dates-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.important-dates-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 720px) {
+  .important-dates-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.date-reminder-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.date-reminder-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+  border-color: #93c5fd;
+}
+
+.date-reminder-card.is-core-card {
+  border: 1.5px solid #dc2626;
+  background: linear-gradient(to right, #ffffff, #fff5f5);
+}
+
+.date-reminder-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.date-reminder-info {
+  min-width: 0;
+}
+
+.date-reminder-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.date-reminder-sub {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.date-countdown-badge {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  background: #f1f5f9;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.date-countdown-badge.is-today {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.date-countdown-badge.is-soon {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fcd34d;
+}
+
+.date-countdown-badge.is-month {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+/* 行動版人物關係圖上方工具列優化與可收合提示按鈕 */
+@media (max-width: 767px) {
+  .graph-toolbar {
+    padding: 8px 10px;
+    gap: 8px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .graph-toolbar-cluster {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .graph-toolbar-cluster .toolbar-label {
+    display: none;
+  }
+
+  .graph-toolbar-cluster .select-control {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .graph-toolbar-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .graph-toolbar-actions > .btn {
+    flex: 1;
+    padding: 6px 8px;
+    font-size: 0.8rem;
+  }
+
+  .graph-stage-wrap {
+    height: calc(100vh - 230px);
+    min-height: 410px;
+  }
+}
+
+.graph-hint-wrap {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+}
+
+.graph-hint-toggle-btn {
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--text);
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+}
+
+.graph-hint-toggle-btn:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
+.graph-hint-popover {
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 9px 12px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-md);
+  max-width: 320px;
+  line-height: 1.45;
 }

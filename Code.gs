@@ -43,9 +43,10 @@ const SCHEMA = {
       'avatarBase64',
       'updatedAt',
       'communicationStyle',
-      'nextMeetupReminder'
+      'nextMeetupReminder',
+      'isCoreNetwork'
     ],
-    booleanFields: ['isUnfamiliar'],
+    booleanFields: ['isUnfamiliar', 'isCoreNetwork'],
     dateOnlyFields: ['updatedAt']
   },
   EDGES: {
@@ -76,7 +77,7 @@ const SCHEMA = {
   }
 };
 
-const VALID_CLOSENESS = ['摯友', '核心人脈', '一般朋友', '點頭之交', '不熟'];
+const VALID_CLOSENESS = ['摯友', '好友', '一般朋友', '點頭之交', '不熟'];
 const VALID_RECORD_TYPES = ['interaction', 'intel'];
 
 const LINE_SYNC_UPDATABLE_FIELDS = [
@@ -358,6 +359,13 @@ function handleSavePerson_(body) {
           ? '[]'
           : normalizeCustomDatesJson_(existingObj.customDatesJson);
       }
+    } else if (field === 'isCoreNetwork') {
+      merged[field] =
+        payload.isCoreNetwork !== undefined
+          ? toBoolean_(payload.isCoreNetwork)
+          : isNew
+          ? false
+          : toBoolean_(existingObj.isCoreNetwork);
     } else if (field === 'isUnfamiliar') {
       if (payload.isUnfamiliar !== undefined) {
         merged[field] = toBoolean_(payload.isUnfamiliar);
@@ -1144,6 +1152,9 @@ function toStringSafe_(val) {
 }
 
 function normalizeCloseness_(val, isUnfamiliarHint) {
+  if (val === '核心人脈') {
+    return '好友';
+  }
   if (VALID_CLOSENESS.indexOf(val) !== -1) {
     return val;
   }
@@ -1176,8 +1187,11 @@ function normalizeCustomDatesJson_(val) {
 function normalizePersonOutput_(obj) {
   const out = {};
   SCHEMA.PERSONS.headers.forEach(function (h) {
-    if (h === 'isUnfamiliar') {
+    if (h === 'isUnfamiliar' || h === 'isCoreNetwork') {
       out[h] = toBoolean_(obj[h]);
+    } else if (h === 'closeness') {
+      const c = toStringSafe_(obj[h]).trim();
+      out[h] = c === '核心人脈' ? '好友' : c;
     } else if (h === 'customDatesJson') {
       out[h] = normalizeCustomDatesJson_(obj[h]);
     } else {
