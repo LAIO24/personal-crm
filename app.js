@@ -3,6 +3,7 @@
 
   const API = global.CRM_API;
   const GRAPH = global.CRM_GRAPH;
+  const LINE = global.CRM_LINE;
 
   const CLOSENESS_ORDER = {
     摯友: 1,
@@ -65,6 +66,16 @@
       dragging: false,
       lastX: 0,
       lastY: 0
+    },
+    lineAnalyzer: {
+      entryMode: 'quick', // 'quick' | 'person'
+      lockedPersonId: null,
+      aiMode: 'api', // 'api' | 'prompt'
+      images: [], // { id, name, originalBytes, compressedBytes, dataUrl, base64, width, height }
+      result: null, // { moodAndSubtext, replies, extractedIntel, profileSuggestions }
+      selectedProfileSugKeys: [],
+      classifyTab: 'existing', // 'existing' | 'new'
+      classifySelectedPersonId: null
     }
   };
 
@@ -144,6 +155,31 @@
 
   function isPersonUnfamiliar(person) {
     return Boolean(person.isUnfamiliar) || person.closeness === '不熟';
+  }
+
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (e) {
+        // Fallback below
+      }
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch (e) {
+      ok = false;
+    }
+    ta.remove();
+    return ok;
   }
 
   /* ==================== Date Dropdowns ==================== */
@@ -229,6 +265,8 @@
       renderGraphView(false);
     } else if (viewName === 'settings') {
       renderSettingsView();
+    } else if (viewName === 'line') {
+      renderLineAnalyzerView();
     }
   }
 
@@ -297,7 +335,6 @@
       return `${personText} ${recsText}`.includes(kw);
     }
 
-    // Track 1: 常用篩選（特定欄位條件）
     const field = chip.field || 'company';
     const op = chip.operator || 'equals';
     const targetVal = String(chip.value || '').trim().toLowerCase();
@@ -306,7 +343,9 @@
       const actual = isPersonUnfamiliar(person) ? 'true' : 'false';
       const wantTrue =
         targetVal === 'true' || targetVal === '1' || targetVal === '是' || targetVal === '不熟';
-      return op === 'notContains' ? actual !== (wantTrue ? 'true' : 'false') : actual === (wantTrue ? 'true' : 'false');
+      return op === 'notContains'
+        ? actual !== (wantTrue ? 'true' : 'false')
+        : actual === (wantTrue ? 'true' : 'false');
     }
 
     const fieldVal = String(person[field] || '').trim().toLowerCase();
@@ -789,7 +828,7 @@
 
     if (!personId || state.isCreatingNewPerson) {
       interList.innerHTML = '<p class="form-hint">儲存人物後即可記錄互動；或填妥姓名後直接按新增，系統會自動建檔並儲存。</p>';
-      intelList.innerHTML = '<p class="form-hint">儲存人物後即可新增其他情報（亦支援從 LINE 對話分析匯入）。</p>';
+      intelList.innerHTML = '<p class="form-hint">儲存人物後即可新增其他情報（亦支援透過「💬 分析與此人的 LINE 對話」自動寫入）。</p>';
       return;
     }
 
@@ -830,7 +869,7 @@
 
     const sourceBadge =
       r.sourceApp === 'line_analyzer'
-        ? '<span class="record-source-line">💬 LINE 對話分析</span>'
+        ? '<span class="record-source-line">💬 LINE 分析</span>'
         : '';
 
     if (isEditing) {
@@ -1000,7 +1039,6 @@
 
     $('btn-delete-person').classList.toggle('hidden', isNew);
     $('btn-duplicate-person').classList.toggle('hidden', isNew);
-    $('btn-line-analyze').classList.toggle('hidden', isNew);
 
     $('input-interaction-date').value = API.getTodayDateStr();
     $('input-interaction-content').value = '';
@@ -1094,7 +1132,6 @@
       $('person-header-updated-at').textContent = `最後更新：${formatDateOnly(saved.updatedAt)}`;
       $('btn-delete-person').classList.remove('hidden');
       $('btn-duplicate-person').classList.remove('hidden');
-      $('btn-line-analyze').classList.remove('hidden');
       refreshPersonHeaderStatus();
       renderPersonLinkedEdges(saved.personId);
       renderPersonRecords(saved.personId);
@@ -1216,88 +1253,678 @@
     }
   }
 
-  /* ==================== LINE Analyzer Handoff ==================== */
+  /* ==================== LINE 對話分析雙入口與雙模式 ==================== */
 
-  async function copyTextToClipboard(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      try {
-        await navigator.clipboard.writeText(text);
-        return true;
-      } catch (e) {
-        // Fallback below
-      }
-    }
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    let ok = false;
-    try {
-      ok = document.execCommand('copy');
-    } catch (e) {
-      ok = false;
-    }
-    ta.remove();
-    return ok;
+  function releaseLineImages() {
+    state.lineAnalyzer.images = [];
+    const fileInput = $('line-image-input');
+    if (fileInput) fileInput.value = '';
+    renderLineImagesPreview();
   }
 
-  async function jumpToLineAnalyzer(personId) {
-    const person = state.persons.find((p) => p.personId === personId);
-    if (!person) {
-      showToast('請先儲存人物檔案後再使用此功能', 'warn');
+  function resetLineAnalyzerState(keepTarget) {
+    releaseLineImages();
+    state.lineAnalyzer.result = null;
+    state.lineAnalyzer.selectedProfileSugKeys = [];
+    if (!keepTarget) {
+      state.lineAnalyzer.entryMode = 'quick';
+      state.lineAnalyzer.lockedPersonId = null;
+    }
+    if ($('line-chat-text')) $('line-chat-text').value = '';
+    if ($('line-scenario-input')) $('line-scenario-input').value = '';
+    if ($('line-manual-ai-output')) $('line-manual-ai-output').value = '';
+    if ($('line-analysis-results')) $('line-analysis-results').classList.add('hidden');
+  }
+
+  function openLineAnalyzer(opts) {
+    const mode = opts && opts.mode === 'person' && opts.personId ? 'person' : 'quick';
+    state.lineAnalyzer.entryMode = mode;
+    state.lineAnalyzer.lockedPersonId = mode === 'person' ? opts.personId : null;
+    state.lineAnalyzer.aiMode = API.getGeminiApiKey() ? 'api' : 'prompt';
+
+    resetLineAnalyzerState(true);
+    switchView('line');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function getLockedPersonAndRecords() {
+    const pid = state.lineAnalyzer.lockedPersonId;
+    if (state.lineAnalyzer.entryMode !== 'person' || !pid) {
+      return { person: null, records: [] };
+    }
+    const person = state.persons.find((p) => p.personId === pid) || null;
+    const records = state.records
+      .filter((r) => r.personId === pid)
+      .sort((a, b) => (b.dateStr || b.createdAt || '').localeCompare(a.dateStr || a.createdAt || ''));
+    return { person, records };
+  }
+
+  function renderLineTargetBanner() {
+    const banner = $('line-target-banner');
+    const { person } = getLockedPersonAndRecords();
+    if (person) {
+      const unfamiliar = isPersonUnfamiliar(person);
+      banner.className = 'line-target-banner is-locked';
+      banner.innerHTML = `
+        <span>🔒 目前對象：${escapeHtml(person.name)}${person.nickname ? ` (${escapeHtml(person.nickname)})` : ''}</span>
+        <span class="badge-closeness" data-level="${escapeHtml(person.closeness || '一般朋友')}">${escapeHtml(person.closeness || '一般朋友')}</span>
+        ${unfamiliar ? '<span class="badge-unfamiliar">⚠ 不熟</span>' : ''}
+      `;
+    } else {
+      banner.className = 'line-target-banner';
+      banner.textContent = '⚡ 快速分析模式（分析後選擇歸類現有聯絡人或建立新人物）';
+    }
+  }
+
+  function updateLinePromptPreview() {
+    const { person, records } = getLockedPersonAndRecords();
+    const prompt = LINE.buildAnalysisPrompt({
+      person,
+      records,
+      chatText: $('line-chat-text').value,
+      scenario: $('line-scenario-input').value,
+      hasImages: state.lineAnalyzer.images.length > 0,
+      forApiJson: false,
+      todayStr: API.getTodayDateStr()
+    });
+    $('line-prompt-preview').value = prompt;
+  }
+
+  function setLineAiMode(aiMode) {
+    state.lineAnalyzer.aiMode = aiMode;
+    const isApi = aiMode === 'api';
+    const hasKey = Boolean(API.getGeminiApiKey());
+
+    $('btn-line-mode-api').classList.toggle('is-active', isApi);
+    $('btn-line-mode-prompt').classList.toggle('is-active', !isApi);
+    $('line-action-api').classList.toggle('hidden', !isApi);
+    $('line-action-prompt').classList.toggle('hidden', isApi);
+    $('line-mode-api-notice').classList.toggle('hidden', !(isApi && !hasKey));
+
+    if (!isApi) {
+      updateLinePromptPreview();
+    }
+  }
+
+  function renderLineAnalyzerView() {
+    renderLineTargetBanner();
+    setLineAiMode(state.lineAnalyzer.aiMode || (API.getGeminiApiKey() ? 'api' : 'prompt'));
+    renderLineImagesPreview();
+    if (state.lineAnalyzer.result) {
+      renderLineAnalysisResults();
+    } else {
+      $('line-analysis-results').classList.add('hidden');
+    }
+  }
+
+  function renderLineImagesPreview() {
+    const preview = $('line-images-preview');
+    const summary = $('line-compression-summary');
+    const clearBtn = $('btn-clear-line-images');
+    const imgs = state.lineAnalyzer.images || [];
+
+    if (imgs.length === 0) {
+      preview.innerHTML = '';
+      preview.classList.add('hidden');
+      summary.classList.add('hidden');
+      clearBtn.classList.add('hidden');
       return;
     }
 
-    const personMap = {};
-    state.persons.forEach((p) => {
-      personMap[p.personId] = p.name;
-    });
+    const totalOrig = imgs.reduce((s, i) => s + (i.originalBytes || 0), 0);
+    const totalComp = imgs.reduce((s, i) => s + (i.compressedBytes || 0), 0);
+    const ratio = totalOrig > 0 ? Math.max(0, Math.round((1 - totalComp / totalOrig) * 100)) : 0;
 
-    const records = state.records.filter((r) => r.personId === personId);
-    const relations = state.edges
-      .filter((e) => e.sourcePersonId === personId || e.targetPersonId === personId)
-      .map((e) => {
-        const otherId = e.sourcePersonId === personId ? e.targetPersonId : e.sourcePersonId;
-        return {
-          edgeId: e.edgeId,
-          relationLabel: e.relationLabel,
-          otherPersonId: otherId,
-          otherPersonName: personMap[otherId] || ''
-        };
+    summary.textContent = `已壓縮 ${imgs.length} 張截圖：${LINE.formatBytes(totalOrig)} → ${LINE.formatBytes(totalComp)}（節省 ${ratio}% 空間，分析後立即釋放）`;
+    summary.classList.remove('hidden');
+    clearBtn.classList.remove('hidden');
+    preview.classList.remove('hidden');
+
+    preview.innerHTML = imgs
+      .map(
+        (img) => `
+          <div class="line-img-thumb">
+            <img src="${escapeHtml(img.dataUrl)}" alt="${escapeHtml(img.name)}">
+            <button type="button" class="btn-remove-line-img" data-rm-img="${escapeHtml(img.id)}" aria-label="移除圖片">✕</button>
+            <div class="line-img-meta">${img.width}×${img.height} · ${LINE.formatBytes(img.compressedBytes)}</div>
+          </div>
+        `
+      )
+      .join('');
+
+    preview.querySelectorAll('.btn-remove-line-img').forEach((btn) => {
+      btn.addEventListener('click', (evt) => {
+        evt.stopPropagation();
+        const id = btn.dataset.rmImg;
+        state.lineAnalyzer.images = state.lineAnalyzer.images.filter((i) => i.id !== id);
+        renderLineImagesPreview();
+        if (state.lineAnalyzer.aiMode === 'prompt') updateLinePromptPreview();
       });
+    });
+  }
 
-    const fullPayload = {
-      exportedFrom: 'PersonalCRM',
-      exportedAt: new Date().toISOString(),
-      gasWebAppUrl: API.getGasUrl() || '',
+  async function handleIncomingLineFiles(fileList) {
+    const files = Array.from(fileList || []).filter((f) => f.type && f.type.startsWith('image/'));
+    if (files.length === 0) return;
+
+    try {
+      const compressedList = await Promise.all(files.map((f) => LINE.compressImageFile(f)));
+      state.lineAnalyzer.images.push(...compressedList);
+      renderLineImagesPreview();
+      if (state.lineAnalyzer.aiMode === 'prompt') updateLinePromptPreview();
+      showToast(`已壓縮並載入 ${compressedList.length} 張截圖`, 'success');
+    } catch (err) {
+      showToast(err.message || '圖片壓縮失敗', 'error');
+    }
+  }
+
+  async function handleRunGeminiAnalysis() {
+    const apiKey = API.getGeminiApiKey();
+    if (!apiKey) {
+      $('line-mode-api-notice').classList.remove('hidden');
+      showToast('請先於設定頁填入 Gemini API Key，或切換為模式 B 複製提示詞', 'warn');
+      return;
+    }
+
+    const chatText = $('line-chat-text').value.trim();
+    const images = state.lineAnalyzer.images || [];
+    if (images.length === 0 && !chatText) {
+      showToast('請至少上傳一張 LINE 截圖或貼上純文字對話', 'warn');
+      return;
+    }
+
+    const { person, records } = getLockedPersonAndRecords();
+    const prompt = LINE.buildAnalysisPrompt({
       person,
       records,
-      relations
-    };
+      chatText,
+      scenario: $('line-scenario-input').value,
+      hasImages: images.length > 0,
+      forApiJson: true,
+      todayStr: API.getTodayDateStr()
+    });
 
-    const fullJson = JSON.stringify(fullPayload, null, 2);
-    await copyTextToClipboard(fullJson);
+    const btn = $('btn-run-gemini-analysis');
+    const loading = $('line-loading-indicator');
+    btn.disabled = true;
+    loading.classList.remove('hidden');
 
-    const lineAppUrl = API.getLineAppUrl();
-    if (lineAppUrl) {
-      let hashPayload = fullPayload;
-      let encoded = encodeURIComponent(JSON.stringify(hashPayload));
-      if (encoded.length > 8000 && person.avatarBase64) {
-        hashPayload = {
-          ...fullPayload,
-          person: { ...person, avatarBase64: '' }
-        };
-        encoded = encodeURIComponent(JSON.stringify(hashPayload));
-      }
-      const cleanBase = lineAppUrl.split('#')[0];
-      window.open(`${cleanBase}#crm_person=${encoded}`, '_blank', 'noopener');
-      showToast('已複製人物完整資料並開啟 LINE 對話分析助手', 'success');
+    try {
+      const result = await LINE.analyzeWithGemini({
+        apiKey,
+        model: API.getGeminiModel(),
+        images,
+        prompt
+      });
+
+      state.lineAnalyzer.result = result;
+      state.lineAnalyzer.selectedProfileSugKeys = Object.keys(result.profileSuggestions || {});
+      renderLineAnalysisResults();
+      showToast('AI 對話分析完成，暫存截圖已自動釋放！', 'success');
+    } catch (err) {
+      showToast(err.message || 'Gemini 分析失敗', 'error');
+    } finally {
+      // 零空間佔用：分析完成後立即釋放壓縮後的截圖記憶體，絕不存入資料庫或 localStorage
+      releaseLineImages();
+      btn.disabled = false;
+      loading.classList.add('hidden');
+    }
+  }
+
+  async function handleCopyAiPrompt() {
+    updateLinePromptPreview();
+    const prompt = $('line-prompt-preview').value;
+    await copyTextToClipboard(prompt);
+    showToast('已複製分析提示詞！可直接貼到 Google AI / Gemini 並附上截圖', 'success');
+  }
+
+  function handleParseManualAiOutput() {
+    const raw = $('line-manual-ai-output').value.trim();
+    try {
+      const result = LINE.parseManualAiResponse(raw);
+      state.lineAnalyzer.result = result;
+      state.lineAnalyzer.selectedProfileSugKeys = Object.keys(result.profileSuggestions || {});
+      renderLineAnalysisResults();
+      showToast('已解析貼回的 AI 分析結果，可勾選並儲存情報！', 'success');
+    } catch (err) {
+      showToast(err.message || '解析失敗', 'error');
+    }
+  }
+
+  function renderLineAnalysisResults() {
+    const res = state.lineAnalyzer.result;
+    if (!res) return;
+
+    $('line-analysis-results').classList.remove('hidden');
+    $('line-result-mood').textContent = res.moodAndSubtext || '（無情緒摘要）';
+
+    // 3 種語氣建議回覆
+    const repliesEl = $('line-result-replies');
+    if (!res.replies || res.replies.length === 0) {
+      repliesEl.innerHTML = '<p class="form-hint">未產生建議回覆卡片。</p>';
     } else {
-      $('line-handoff-preview').value = fullJson;
-      openModal('modal-line-handoff');
-      showToast('已複製人物完整 JSON 到剪貼簿', 'success');
+      repliesEl.innerHTML = res.replies
+        .map(
+          (rep, idx) => `
+            <div class="reply-card">
+              <div class="reply-card-head">
+                <span class="reply-tone-badge">${escapeHtml(rep.tone || `語氣 ${idx + 1}`)}</span>
+                <button type="button" class="btn btn-outline btn-xs btn-copy-reply" data-reply-idx="${idx}">
+                  📋 一鍵複製
+                </button>
+              </div>
+              <p class="reply-message-text">${escapeHtml(rep.message)}</p>
+              ${rep.reason ? `<p class="reply-reason-text">💡 ${escapeHtml(rep.reason)}</p>` : ''}
+            </div>
+          `
+        )
+        .join('');
+
+      repliesEl.querySelectorAll('.btn-copy-reply').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const item = res.replies[Number(btn.dataset.replyIdx)];
+          if (item && item.message) {
+            await copyTextToClipboard(item.message);
+            showToast(`已複製「${item.tone}」建議回覆`, 'success');
+          }
+        });
+      });
+    }
+
+    // 萃取出的新情報條目
+    renderLineExtractedIntelList();
+
+    // 可補充 / 預填的人物欄位建議
+    const sugWrap = $('line-result-profile-suggestions-wrap');
+    const sugList = $('line-result-profile-suggestions');
+    const sugKeys = Object.keys(res.profileSuggestions || {});
+    if (sugKeys.length === 0) {
+      sugWrap.classList.add('hidden');
+      sugList.innerHTML = '';
+    } else {
+      sugWrap.classList.remove('hidden');
+      sugList.innerHTML = sugKeys
+        .map((key) => {
+          const checked = state.lineAnalyzer.selectedProfileSugKeys.includes(key);
+          const label = LINE.PROFILE_FIELD_LABELS[key] || key;
+          return `
+            <div class="profile-sug-row">
+              <input type="checkbox" class="chk-profile-sug" data-sug-key="${escapeHtml(key)}" ${checked ? 'checked' : ''}>
+              <label>${escapeHtml(label)}</label>
+              <input type="text" class="form-control inp-profile-sug" data-sug-key="${escapeHtml(key)}" value="${escapeHtml(res.profileSuggestions[key])}">
+            </div>
+          `;
+        })
+        .join('');
+
+      sugList.querySelectorAll('.chk-profile-sug').forEach((chk) => {
+        chk.addEventListener('change', () => {
+          const k = chk.dataset.sugKey;
+          if (chk.checked) {
+            if (!state.lineAnalyzer.selectedProfileSugKeys.includes(k)) {
+              state.lineAnalyzer.selectedProfileSugKeys.push(k);
+            }
+          } else {
+            state.lineAnalyzer.selectedProfileSugKeys = state.lineAnalyzer.selectedProfileSugKeys.filter(
+              (x) => x !== k
+            );
+          }
+        });
+      });
+
+      sugList.querySelectorAll('.inp-profile-sug').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          res.profileSuggestions[inp.dataset.sugKey] = inp.value;
+        });
+      });
+    }
+
+    // 雙入口分流按鈕：人物內進入 → 直接儲存至目前對象；首頁外部進入 → 彈出歸類視窗
+    const isLocked = state.lineAnalyzer.entryMode === 'person' && Boolean(state.lineAnalyzer.lockedPersonId);
+    $('btn-line-save-locked').classList.toggle('hidden', !isLocked);
+    $('btn-line-open-classify').classList.toggle('hidden', isLocked);
+  }
+
+  function renderLineExtractedIntelList() {
+    const res = state.lineAnalyzer.result;
+    const listEl = $('line-result-intel-list');
+    if (!res || !res.extractedIntel || res.extractedIntel.length === 0) {
+      listEl.innerHTML = '<p class="form-hint">本次對話暫無自動萃取出的情報，可點上方「＋ 手動補充一條」。</p>';
+      return;
+    }
+
+    listEl.innerHTML = res.extractedIntel
+      .map(
+        (item, idx) => `
+          <div class="intel-extract-row" data-intel-idx="${idx}">
+            <div class="intel-extract-controls">
+              <label class="checkbox-inline">
+                <input type="checkbox" class="chk-intel-selected" data-idx="${idx}" ${item.selected ? 'checked' : ''}>
+                <span>儲存這條</span>
+              </label>
+              <div class="btn-row">
+                <select class="select-control select-sm sel-intel-type" data-idx="${idx}" style="padding:3px 8px;font-size:0.78rem;">
+                  <option value="intel" ${item.recordType === 'intel' ? 'selected' : ''}>寫入：其他情報區</option>
+                  <option value="interaction" ${item.recordType === 'interaction' ? 'selected' : ''}>寫入：互動紀錄區</option>
+                </select>
+                <label class="checkbox-inline" style="font-size:0.78rem;">
+                  <input type="checkbox" class="chk-intel-has-date" data-idx="${idx}" ${item.hasDate ? 'checked' : ''}>
+                  <span>日期</span>
+                </label>
+                <input type="date" class="form-control inp-intel-date ${item.hasDate ? '' : 'hidden'}" data-idx="${idx}" value="${escapeHtml(item.dateStr || API.getTodayDateStr())}" style="width:132px;padding:3px 6px;font-size:0.78rem;">
+              </div>
+            </div>
+            <textarea class="form-control txt-intel-content" data-idx="${idx}" rows="2">${escapeHtml(item.content)}</textarea>
+          </div>
+        `
+      )
+      .join('');
+
+    listEl.querySelectorAll('.chk-intel-selected').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        res.extractedIntel[Number(chk.dataset.idx)].selected = chk.checked;
+      });
+    });
+
+    listEl.querySelectorAll('.sel-intel-type').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        res.extractedIntel[Number(sel.dataset.idx)].recordType = sel.value;
+      });
+    });
+
+    listEl.querySelectorAll('.chk-intel-has-date').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        const idx = Number(chk.dataset.idx);
+        const item = res.extractedIntel[idx];
+        item.hasDate = chk.checked;
+        if (chk.checked && !item.dateStr) {
+          item.dateStr = API.getTodayDateStr();
+        }
+        renderLineExtractedIntelList();
+      });
+    });
+
+    listEl.querySelectorAll('.inp-intel-date').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        res.extractedIntel[Number(inp.dataset.idx)].dateStr = inp.value;
+      });
+    });
+
+    listEl.querySelectorAll('.txt-intel-content').forEach((ta) => {
+      ta.addEventListener('input', () => {
+        res.extractedIntel[Number(ta.dataset.idx)].content = ta.value;
+      });
+    });
+  }
+
+  function gatherSelectedLineUpdates() {
+    const res = state.lineAnalyzer.result || { extractedIntel: [], profileSuggestions: {} };
+    const selectedRecords = (res.extractedIntel || [])
+      .filter((i) => i.selected && String(i.content || '').trim())
+      .map((i) => ({
+        recordType: i.recordType === 'interaction' ? 'interaction' : 'intel',
+        hasDate: Boolean(i.hasDate),
+        dateStr: i.hasDate ? i.dateStr || API.getTodayDateStr() : '',
+        content: String(i.content || '').trim()
+      }));
+
+    const profileUpdates = {};
+    (state.lineAnalyzer.selectedProfileSugKeys || []).forEach((key) => {
+      const val = String((res.profileSuggestions && res.profileSuggestions[key]) || '').trim();
+      if (val) profileUpdates[key] = val;
+    });
+
+    return { selectedRecords, profileUpdates };
+  }
+
+  function applyLineSyncToLocalState(personId, syncRes, fallbackProfileUpdates) {
+    // 1. 加入新增的紀錄
+    if (Array.isArray(syncRes.addedRecords) && syncRes.addedRecords.length > 0) {
+      syncRes.addedRecords.forEach((rec) => {
+        if (!state.records.some((r) => r.recordId === rec.recordId)) {
+          state.records.unshift(rec);
+        }
+      });
+    }
+
+    // 2. 更新該人物的欄位與 updatedAt
+    const pIdx = state.persons.findIndex((p) => p.personId === personId);
+    if (pIdx !== -1) {
+      if (Array.isArray(syncRes.updatedPersons) && syncRes.updatedPersons.length > 0) {
+        const cloudPerson = syncRes.updatedPersons.find((p) => p.personId === personId);
+        if (cloudPerson) {
+          state.persons[pIdx] = cloudPerson;
+        }
+      } else {
+        const target = { ...state.persons[pIdx] };
+        Object.keys(fallbackProfileUpdates || {}).forEach((field) => {
+          const incoming = String(fallbackProfileUpdates[field] || '').trim();
+          if (!incoming) return;
+          const current = String(target[field] || '').trim();
+          if (!current) {
+            target[field] = incoming;
+          } else if (!current.includes(incoming)) {
+            target[field] = `${current}\n${incoming}`;
+          }
+        });
+        target.updatedAt = syncRes.syncedAt || API.getTodayDateStr();
+        state.persons[pIdx] = API.normalizePerson(target);
+      }
+    }
+
+    persistCache();
+  }
+
+  /**
+   * 入口 1：從人物檔案內進入 → 直接儲存至鎖定對象並更新 updatedAt
+   */
+  async function handleSaveLineToLockedPerson() {
+    const personId = state.lineAnalyzer.lockedPersonId;
+    if (!personId) return;
+
+    const { selectedRecords, profileUpdates } = gatherSelectedLineUpdates();
+    if (selectedRecords.length === 0 && Object.keys(profileUpdates).length === 0) {
+      showToast('請至少勾選一筆新情報或檔案更新欄位', 'warn');
+      return;
+    }
+
+    const btn = $('btn-line-save-locked');
+    btn.disabled = true;
+    try {
+      const syncRes = await API.syncFromLineAnalyzer({
+        personId,
+        mergeMode: 'append',
+        records: selectedRecords,
+        profileUpdates
+      });
+      applyLineSyncToLocalState(personId, syncRes, profileUpdates);
+      showToast(
+        syncRes.synced
+          ? `已寫入 ${syncRes.addedRecords.length} 筆情報並同步雲端！`
+          : `已寫入 ${syncRes.addedRecords.length} 筆情報至本地檔案！`,
+        'success'
+      );
+      openPersonDossier(personId);
+    } catch (err) {
+      showToast(err.message || '儲存情報失敗', 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  /**
+   * 入口 2：從首頁外部進入 → 彈出歸類選擇視窗（現有聯絡人 ／ 建立新聯絡人）
+   */
+  function openLineClassifyModal() {
+    const { selectedRecords } = gatherSelectedLineUpdates();
+    const res = state.lineAnalyzer.result || { profileSuggestions: {} };
+    const sug = res.profileSuggestions || {};
+
+    if (selectedRecords.length === 0 && Object.keys(sug).length === 0) {
+      showToast('請至少勾選一筆要儲存的情報或先手動補充一條', 'warn');
+      return;
+    }
+
+    state.lineAnalyzer.classifySelectedPersonId = null;
+    $('classify-person-search').value = '';
+    setClassifyTab(state.persons.length > 0 ? 'existing' : 'new');
+    renderClassifyPersonList('');
+
+    // 預填選項 B（建立新聯絡人）欄位
+    $('classify-new-name').value = '';
+    $('classify-new-closeness').value = '一般朋友';
+    $('classify-new-unfamiliar').checked = false;
+    $('classify-new-nickname').value = sug.nickname || '';
+    $('classify-new-company').value = sug.company || '';
+    $('classify-new-job-title').value = sug.jobTitle || '';
+    $('classify-new-region').value = sug.region || '';
+    $('classify-new-appearance').value = sug.appearancePersonality || '';
+    $('classify-new-food').value = sug.foodLikesDislikes || '';
+    $('classify-new-interests').value = sug.interests || '';
+    $('classify-new-favorites').value = sug.favoriteThingsAndGifts || '';
+    $('classify-new-taboos').value = sug.socialTaboos || '';
+    $('classify-new-family').value = sug.familyRelations || '';
+    $('classify-new-goals').value = sug.recentGoalsAndWorries || '';
+
+    openModal('modal-line-classify');
+  }
+
+  function setClassifyTab(tab) {
+    state.lineAnalyzer.classifyTab = tab;
+    $('tab-classify-existing').classList.toggle('is-active', tab === 'existing');
+    $('tab-classify-new').classList.toggle('is-active', tab === 'new');
+    $('panel-classify-existing').classList.toggle('hidden', tab !== 'existing');
+    $('panel-classify-new').classList.toggle('hidden', tab !== 'new');
+  }
+
+  function renderClassifyPersonList(query) {
+    const listEl = $('classify-person-list');
+    const q = String(query || '').trim().toLowerCase();
+    const matches = state.persons.filter((p) => {
+      if (!q) return true;
+      return `${p.name} ${p.nickname} ${p.company} ${p.region}`.toLowerCase().includes(q);
+    });
+
+    if (matches.length === 0) {
+      listEl.innerHTML = '<div style="padding:14px;text-align:center;" class="form-hint">沒有符合的現有聯絡人，可切換「選項 B」直接建立新聯絡人。</div>';
+      return;
+    }
+
+    listEl.innerHTML = matches
+      .map((p) => {
+        const selected = state.lineAnalyzer.classifySelectedPersonId === p.personId;
+        const meta = [p.company, p.region].filter(Boolean).join(' · ');
+        return `
+          <button type="button" class="classify-person-item ${selected ? 'is-selected' : ''}" data-pick-pid="${escapeHtml(p.personId)}">
+            <div>
+              <strong>${escapeHtml(p.name)}</strong>
+              ${p.nickname ? `<span class="form-hint"> (${escapeHtml(p.nickname)})</span>` : ''}
+              ${meta ? `<div class="form-hint">${escapeHtml(meta)}</div>` : ''}
+            </div>
+            <span class="badge-closeness" data-level="${escapeHtml(p.closeness || '一般朋友')}">${escapeHtml(p.closeness || '一般朋友')}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    listEl.querySelectorAll('.classify-person-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.lineAnalyzer.classifySelectedPersonId = btn.dataset.pickPid;
+        renderClassifyPersonList($('classify-person-search').value);
+      });
+    });
+  }
+
+  async function handleConfirmClassifyExisting() {
+    const personId = state.lineAnalyzer.classifySelectedPersonId;
+    if (!personId) {
+      showToast('請先點選一位現有聯絡人', 'warn');
+      return;
+    }
+
+    const { selectedRecords, profileUpdates } = gatherSelectedLineUpdates();
+    const mergeProfile = $('checkbox-classify-merge-profile').checked;
+    const finalUpdates = mergeProfile ? profileUpdates : {};
+
+    const btn = $('btn-confirm-classify-existing');
+    btn.disabled = true;
+    try {
+      const syncRes = await API.syncFromLineAnalyzer({
+        personId,
+        mergeMode: 'append',
+        records: selectedRecords,
+        profileUpdates: finalUpdates
+      });
+      applyLineSyncToLocalState(personId, syncRes, finalUpdates);
+      closeModal('modal-line-classify');
+      showToast('已成功歸類並寫入聯絡人檔案！', 'success');
+      openPersonDossier(personId);
+    } catch (err) {
+      showToast(err.message || '歸類失敗', 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function handleConfirmClassifyNew() {
+    const name = $('classify-new-name').value.trim();
+    if (!name) {
+      showToast('請輸入新聯絡人姓名', 'warn');
+      $('classify-new-name').focus();
+      return;
+    }
+
+    const isUnfamiliar = $('classify-new-unfamiliar').checked || $('classify-new-closeness').value === '不熟';
+    const closeness = isUnfamiliar ? '不熟' : $('classify-new-closeness').value;
+    const newPersonId = API.generateLocalId('p');
+
+    const newPersonObj = API.normalizePerson({
+      personId: newPersonId,
+      name,
+      nickname: $('classify-new-nickname').value.trim(),
+      closeness,
+      isUnfamiliar,
+      company: $('classify-new-company').value.trim(),
+      jobTitle: $('classify-new-job-title').value.trim(),
+      region: $('classify-new-region').value.trim(),
+      appearancePersonality: $('classify-new-appearance').value.trim(),
+      foodLikesDislikes: $('classify-new-food').value.trim(),
+      interests: $('classify-new-interests').value.trim(),
+      favoriteThingsAndGifts: $('classify-new-favorites').value.trim(),
+      socialTaboos: $('classify-new-taboos').value.trim(),
+      familyRelations: $('classify-new-family').value.trim(),
+      recentGoalsAndWorries: $('classify-new-goals').value.trim(),
+      updatedAt: API.getTodayDateStr()
+    });
+
+    const { selectedRecords } = gatherSelectedLineUpdates();
+    const btn = $('btn-confirm-classify-new');
+    btn.disabled = true;
+
+    try {
+      const personRes = await API.savePerson(newPersonObj);
+      const savedPerson = personRes.person;
+      state.persons.unshift(savedPerson);
+
+      if (selectedRecords.length > 0) {
+        const syncRes = await API.syncFromLineAnalyzer({
+          personId: savedPerson.personId,
+          mergeMode: 'append',
+          records: selectedRecords,
+          profileUpdates: {}
+        });
+        applyLineSyncToLocalState(savedPerson.personId, syncRes, {});
+      } else {
+        persistCache();
+      }
+
+      closeModal('modal-line-classify');
+      showToast(`已建立新人物「${savedPerson.name}」並寫入預填檔案與情報！`, 'success');
+      openPersonDossier(savedPerson.personId);
+    } catch (err) {
+      showToast(err.message || '建立新人物失敗', 'error');
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -1407,12 +2034,20 @@
     window.addEventListener('mousemove', (e) => moveDrag(e.clientX, e.clientY));
     window.addEventListener('mouseup', endDrag);
 
-    canvas.addEventListener('touchstart', (e) => {
-      if (e.touches[0]) startDrag(e.touches[0].clientX, e.touches[0].clientY);
-    }, { passive: true });
-    canvas.addEventListener('touchmove', (e) => {
-      if (e.touches[0]) moveDrag(e.touches[0].clientX, e.touches[0].clientY);
-    }, { passive: true });
+    canvas.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches[0]) startDrag(e.touches[0].clientX, e.touches[0].clientY);
+      },
+      { passive: true }
+    );
+    canvas.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches[0]) moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+      },
+      { passive: true }
+    );
     canvas.addEventListener('touchend', endDrag);
 
     $('btn-avatar-crop-confirm').addEventListener('click', () => {
@@ -1738,7 +2373,8 @@
   function renderSettingsView() {
     const gasUrl = API.getGasUrl();
     $('input-gas-url').value = gasUrl;
-    $('input-line-app-url').value = API.getLineAppUrl();
+    $('input-gemini-key').value = API.getGeminiApiKey();
+    $('input-gemini-model').value = API.getGeminiModel();
     $('settings-setup-banner').classList.toggle('hidden', Boolean(gasUrl));
     updateSettingsStats();
   }
@@ -1781,6 +2417,33 @@
     } finally {
       btn.disabled = false;
     }
+  }
+
+  async function handleCopyGasQuickLink() {
+    const gasUrl = $('input-gas-url').value.trim() || API.getGasUrl();
+    if (!gasUrl) {
+      showToast('請先輸入並儲存 GAS Web App URL', 'warn');
+      return;
+    }
+    const base = `${global.location.origin}${global.location.pathname}`;
+    const quickLink = `${base}?gas=${encodeURIComponent(gasUrl)}`;
+    await copyTextToClipboard(quickLink);
+    showToast('已複製帶 ?gas= 參數的免設定快速連結！', 'success');
+  }
+
+  function handleSaveGeminiConfig() {
+    const key = $('input-gemini-key').value.trim();
+    const model = $('input-gemini-model').value.trim() || API.DEFAULT_GEMINI_MODEL;
+    API.setGeminiApiKey(key);
+    API.setGeminiModel(model);
+
+    const statusEl = $('gemini-config-status');
+    statusEl.className = 'status-callout is-success';
+    statusEl.textContent = key
+      ? `已儲存 Gemini API Key（模型：${model}），現在可使用模式 A 自動視覺分析。`
+      : `已儲存模型設定（${model}）。未填 API Key 時將自動切換為模式 B 免 API 複製提示詞。`;
+    statusEl.classList.remove('hidden');
+    showToast('Gemini AI 設定已儲存', 'success');
   }
 
   function handleExportBackup() {
@@ -1851,11 +2514,18 @@
   function bindEvents() {
     // Navigation
     document.querySelectorAll('[data-nav]').forEach((btn) => {
-      btn.addEventListener('click', () => switchView(btn.dataset.nav));
+      btn.addEventListener('click', () => {
+        if (btn.dataset.nav === 'line') {
+          openLineAnalyzer({ mode: 'quick' });
+        } else {
+          switchView(btn.dataset.nav);
+        }
+      });
     });
     $('btn-brand-home').addEventListener('click', () => switchView('home'));
     $('sync-status-pill').addEventListener('click', () => switchView('settings'));
     $('btn-home-sync').addEventListener('click', () => syncFromCloud(false));
+    $('btn-home-quick-line').addEventListener('click', () => openLineAnalyzer({ mode: 'quick' }));
 
     // Close modals
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
@@ -1906,8 +2576,19 @@
     $('btn-duplicate-person').addEventListener('click', () => {
       if (state.editingPersonId) duplicatePerson(state.editingPersonId);
     });
-    $('btn-line-analyze').addEventListener('click', () => {
-      if (state.editingPersonId) jumpToLineAnalyzer(state.editingPersonId);
+    $('btn-line-analyze').addEventListener('click', async () => {
+      if (state.isCreatingNewPerson) {
+        const nameVal = $('input-name').value.trim();
+        if (!nameVal) {
+          showToast('請先填寫姓名並儲存此人物，或從首頁「💬 快速分析 LINE 對話」直接分析', 'warn');
+          return;
+        }
+        const saved = await saveCurrentPerson(true);
+        if (!saved) return;
+      }
+      if (state.editingPersonId) {
+        openLineAnalyzer({ mode: 'person', personId: state.editingPersonId });
+      }
     });
     $('btn-person-open-graph').addEventListener('click', () => switchView('graph'));
 
@@ -1991,6 +2672,112 @@
       $('input-intel-content').value = '';
     });
 
+    // LINE Analyzer view events
+    $('btn-line-back').addEventListener('click', () => {
+      if (state.lineAnalyzer.entryMode === 'person' && state.lineAnalyzer.lockedPersonId) {
+        openPersonDossier(state.lineAnalyzer.lockedPersonId);
+      } else {
+        switchView('home');
+      }
+    });
+    $('btn-line-reset').addEventListener('click', () => {
+      resetLineAnalyzerState(true);
+      showToast('已清空本次截圖與分析結果', 'success');
+    });
+    $('btn-line-mode-api').addEventListener('click', () => setLineAiMode('api'));
+    $('btn-line-mode-prompt').addEventListener('click', () => setLineAiMode('prompt'));
+    $('btn-line-goto-settings').addEventListener('click', () => switchView('settings'));
+
+    const dropzone = $('line-image-dropzone');
+    const lineImgInput = $('line-image-input');
+    dropzone.addEventListener('click', (evt) => {
+      if (evt.target.closest('button')) return;
+      lineImgInput.click();
+    });
+    $('btn-choose-line-images').addEventListener('click', () => lineImgInput.click());
+    $('btn-clear-line-images').addEventListener('click', () => {
+      releaseLineImages();
+      if (state.lineAnalyzer.aiMode === 'prompt') updateLinePromptPreview();
+    });
+    lineImgInput.addEventListener('change', (e) => {
+      handleIncomingLineFiles(e.target.files);
+      e.target.value = '';
+    });
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('is-dragover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('is-dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('is-dragover');
+      handleIncomingLineFiles(e.dataTransfer && e.dataTransfer.files);
+    });
+    global.addEventListener('paste', (e) => {
+      if (state.currentView !== 'line') return;
+      const items = (e.clipboardData && e.clipboardData.items) || [];
+      const pastedFiles = [];
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.startsWith('image/')) {
+          const f = items[i].getAsFile();
+          if (f) pastedFiles.push(f);
+        }
+      }
+      if (pastedFiles.length > 0) {
+        handleIncomingLineFiles(pastedFiles);
+      }
+    });
+
+    $('line-chat-text').addEventListener('input', () => {
+      if (state.lineAnalyzer.aiMode === 'prompt') updateLinePromptPreview();
+    });
+    $('line-scenario-input').addEventListener('input', () => {
+      if (state.lineAnalyzer.aiMode === 'prompt') updateLinePromptPreview();
+    });
+
+    $('btn-run-gemini-analysis').addEventListener('click', handleRunGeminiAnalysis);
+    $('btn-copy-ai-prompt').addEventListener('click', handleCopyAiPrompt);
+    $('btn-parse-manual-ai').addEventListener('click', handleParseManualAiOutput);
+
+    $('btn-line-add-manual-intel').addEventListener('click', () => {
+      if (!state.lineAnalyzer.result) return;
+      state.lineAnalyzer.result.extractedIntel.push({
+        id: API.generateLocalId('intel'),
+        selected: true,
+        recordType: 'intel',
+        hasDate: false,
+        dateStr: '',
+        content: ''
+      });
+      renderLineExtractedIntelList();
+    });
+
+    $('btn-line-save-locked').addEventListener('click', handleSaveLineToLockedPerson);
+    $('btn-line-open-classify').addEventListener('click', openLineClassifyModal);
+
+    // LINE Classify Modal (Option A vs Option B)
+    $('tab-classify-existing').addEventListener('click', () => setClassifyTab('existing'));
+    $('tab-classify-new').addEventListener('click', () => setClassifyTab('new'));
+    $('classify-person-search').addEventListener('input', (e) => {
+      renderClassifyPersonList(e.target.value);
+    });
+    $('btn-confirm-classify-existing').addEventListener('click', handleConfirmClassifyExisting);
+    $('btn-confirm-classify-new').addEventListener('click', handleConfirmClassifyNew);
+    $('classify-new-closeness').addEventListener('change', (e) => {
+      if (e.target.value === '不熟') {
+        $('classify-new-unfamiliar').checked = true;
+      } else {
+        $('classify-new-unfamiliar').checked = false;
+      }
+    });
+    $('classify-new-unfamiliar').addEventListener('change', (e) => {
+      if (e.target.checked) {
+        $('classify-new-closeness').value = '不熟';
+      } else if ($('classify-new-closeness').value === '不熟') {
+        $('classify-new-closeness').value = '一般朋友';
+      }
+    });
+
     // Graph controls
     $('graph-cluster-select').addEventListener('change', (e) => {
       state.clusterMode = e.target.value;
@@ -2040,18 +2827,9 @@
     });
     $('btn-save-custom-cluster').addEventListener('click', handleSaveCustomCluster);
 
-    // LINE handoff modal
-    $('btn-line-handoff-copy').addEventListener('click', async () => {
-      await copyTextToClipboard($('line-handoff-preview').value);
-      showToast('已再次複製 JSON', 'success');
-    });
-    $('btn-line-handoff-goto-settings').addEventListener('click', () => {
-      closeModal('modal-line-handoff');
-      switchView('settings');
-    });
-
     // Settings & Backup
     $('btn-save-gas-url').addEventListener('click', handleSaveAndTestGasUrl);
+    $('btn-copy-gas-share-link').addEventListener('click', handleCopyGasQuickLink);
     $('btn-clear-gas-url').addEventListener('click', () => {
       API.setGasUrl('');
       $('input-gas-url').value = '';
@@ -2060,11 +2838,21 @@
       renderSettingsView();
       showToast('已清除 GAS 網址', 'warn');
     });
-    $('btn-save-line-app-url').addEventListener('click', () => {
-      const val = $('input-line-app-url').value.trim();
-      API.setLineAppUrl(val);
-      showToast(val ? '已儲存 LINE 對話分析 App 網址' : '已清除跳轉網址', 'success');
+
+    $('btn-toggle-gemini-key').addEventListener('click', () => {
+      const inp = $('input-gemini-key');
+      const isHidden = inp.type === 'password';
+      inp.type = isHidden ? 'text' : 'password';
+      $('btn-toggle-gemini-key').textContent = isHidden ? '隱藏' : '顯示';
     });
+    $('btn-save-gemini-config').addEventListener('click', handleSaveGeminiConfig);
+    $('btn-clear-gemini-key').addEventListener('click', () => {
+      API.setGeminiApiKey('');
+      $('input-gemini-key').value = '';
+      $('gemini-config-status').classList.add('hidden');
+      showToast('已清除 Gemini API Key', 'warn');
+    });
+
     $('btn-settings-sync-now').addEventListener('click', () => syncFromCloud(false));
     $('btn-export-json').addEventListener('click', handleExportBackup);
     $('btn-trigger-import').addEventListener('click', () => $('input-import-json').click());
@@ -2089,6 +2877,9 @@
     registerServiceWorker();
     populateYmdSelects();
 
+    // 支援網址帶入 ?gas=... 自動寫入 localStorage 並清除參數
+    const queryResult = API.consumeGasUrlFromQueryParam();
+
     // 0.1 秒極速讀取本地快取
     const cached = API.loadCache();
     state.persons = cached.persons;
@@ -2110,6 +2901,9 @@
     } else {
       setSyncPill('synced', '本地快取');
       switchView('home');
+      if (queryResult.captured) {
+        showToast('已自動套用雲端試算表網址並清除網址參數', 'success');
+      }
       // 背景同步最新雲端資料
       syncFromCloud(true);
     }

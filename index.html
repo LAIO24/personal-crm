@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>人際關係與情報管理系統｜Personal CRM</title>
-  <meta name="description" content="純前端人際關係與情報管理系統 PWA，支援雲端試算表同步、雙軌篩選與互動式人物關係圖譜">
+  <meta name="description" content="整合個人人際關係情報管理（Personal CRM）與 LINE 對話 AI 視覺分析助手的單一 PWA 應用">
   <meta name="theme-color" content="#1e3a8a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -16,6 +16,7 @@
   <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.4/dist/cytoscape.min.js" defer></script>
   <script src="./api.js" defer></script>
   <script src="./graph.js" defer></script>
+  <script src="./line-analyzer.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -41,7 +42,7 @@
           </div>
           <div class="brand-text">
             <span class="brand-title">人際關係與情報管理系統</span>
-            <span class="brand-subtitle">Personal CRM</span>
+            <span class="brand-subtitle">Personal CRM &amp; LINE 對話分析</span>
           </div>
         </div>
 
@@ -49,6 +50,10 @@
           <button type="button" class="nav-tab is-active" data-nav="home">
             <span class="nav-icon">👥</span>
             <span>人物清單</span>
+          </button>
+          <button type="button" class="nav-tab" data-nav="line">
+            <span class="nav-icon">💬</span>
+            <span>對話分析</span>
           </button>
           <button type="button" class="nav-tab" data-nav="graph">
             <span class="nav-icon">🕸️</span>
@@ -76,6 +81,17 @@
     <main class="main-content">
       <!-- ==================== VIEW 1: 人物清單首頁 ==================== -->
       <section id="view-home" class="view-section is-active">
+        <!-- 外部快速入口 Banner -->
+        <div class="quick-line-cta-banner">
+          <div class="quick-line-cta-text">
+            <strong>💬 剛收到不知道怎麼回的 LINE 訊息嗎？</strong>
+            <span>上傳對話截圖（自動壓縮、不存資料庫）或貼上文字，AI 立即分析情緒潛台詞、提供 3 種語氣回覆並自動萃取情報！</span>
+          </div>
+          <button type="button" id="btn-home-quick-line" class="btn btn-line btn-quick-line">
+            💬 快速分析 LINE 對話
+          </button>
+        </div>
+
         <div class="home-toolbar">
           <div class="search-box-wrap">
             <span class="search-icon" aria-hidden="true">🔍</span>
@@ -119,9 +135,7 @@
             </div>
           </div>
 
-          <div id="filter-chips-bar" class="filter-chips-bar">
-            <!-- Dynamically rendered by app.js -->
-          </div>
+          <div id="filter-chips-bar" class="filter-chips-bar"></div>
 
           <div id="home-result-meta" class="home-result-meta">
             顯示 <strong id="home-result-count">0</strong> 位人物
@@ -129,9 +143,7 @@
         </div>
 
         <!-- 人物清單卡片格線 -->
-        <div id="person-cards-grid" class="person-cards-grid">
-          <!-- Dynamically rendered by app.js -->
-        </div>
+        <div id="person-cards-grid" class="person-cards-grid"></div>
 
         <div id="home-empty-state" class="empty-state hidden">
           <div class="empty-icon">📇</div>
@@ -175,7 +187,7 @@
         </div>
 
         <form id="person-form" class="person-dossier-layout" onsubmit="return false;">
-          <!-- 頭像與第一層：基礎識別 -->
+          <!-- 第一層：基礎識別 -->
           <div class="dossier-card">
             <div class="dossier-card-head">
               <span class="layer-pill">第一層</span>
@@ -183,11 +195,8 @@
             </div>
 
             <div class="profile-identity-grid">
-              <!-- Avatar Column -->
               <div class="avatar-editor-box">
-                <div id="person-avatar-preview" class="person-avatar-lg">
-                  <!-- Avatar img or initials -->
-                </div>
+                <div id="person-avatar-preview" class="person-avatar-lg"></div>
                 <input type="file" id="person-avatar-input" accept="image/*" class="hidden">
                 <div class="avatar-btn-row">
                   <button type="button" id="btn-upload-avatar" class="btn btn-outline btn-xs">上傳 / 裁切頭像</button>
@@ -195,7 +204,6 @@
                 </div>
               </div>
 
-              <!-- Core Fields -->
               <div class="form-grid-2">
                 <div class="form-group">
                   <label for="input-name">姓名 <span class="required">*</span></label>
@@ -292,9 +300,7 @@
                     ＋ 新增重要日期
                   </button>
                 </div>
-                <div id="custom-dates-list" class="custom-dates-list">
-                  <!-- Dynamically rendered custom dates -->
-                </div>
+                <div id="custom-dates-list" class="custom-dates-list"></div>
               </div>
 
               <div class="form-group span-2">
@@ -348,7 +354,6 @@
                 <textarea id="input-recent-goals-and-worries" class="form-control" rows="3" placeholder="例如：Q4 準備帶團隊轉型、最近在看竹北三房物件"></textarea>
               </div>
 
-              <!-- 關聯關係（由人物關係圖管理，此處僅做快捷總覽與跳轉） -->
               <div class="form-group span-2">
                 <div class="label-with-toggle">
                   <label>已建立的人物關係連線（由「人物關係圖」管理）</label>
@@ -356,16 +361,13 @@
                     🕸️ 在關係圖中檢視 / 編輯連線
                   </button>
                 </div>
-                <div id="person-linked-edges-summary" class="linked-edges-summary">
-                  <!-- Dynamically rendered -->
-                </div>
+                <div id="person-linked-edges-summary" class="linked-edges-summary"></div>
               </div>
             </div>
           </div>
 
-          <!-- 互動紀錄區（Log） & 其他情報區 -->
+          <!-- 互動紀錄區 & 其他情報區 -->
           <div class="records-split-grid">
-            <!-- 互動紀錄區 -->
             <div class="dossier-card">
               <div class="dossier-card-head">
                 <span class="layer-pill layer-pill-blue">Log</span>
@@ -380,12 +382,9 @@
                 </div>
               </div>
 
-              <div id="interaction-records-list" class="records-list">
-                <!-- Dynamically rendered -->
-              </div>
+              <div id="interaction-records-list" class="records-list"></div>
             </div>
 
-            <!-- 其他情報區（彈性筆記區） -->
             <div class="dossier-card">
               <div class="dossier-card-head">
                 <span class="layer-pill layer-pill-emerald">Intel</span>
@@ -403,20 +402,163 @@
                   </div>
                 </div>
                 <div class="record-composer-col">
-                  <textarea id="input-intel-content" class="form-control" rows="2" placeholder="輸入補充情報、對話洞察或 LINE 對話分析匯入的重點..."></textarea>
+                  <textarea id="input-intel-content" class="form-control" rows="2" placeholder="輸入補充情報、對話洞察或從 LINE 分析自動儲存的重點..."></textarea>
                   <button type="button" id="btn-add-intel" class="btn btn-primary btn-sm">新增情報</button>
                 </div>
               </div>
 
-              <div id="intel-records-list" class="records-list">
-                <!-- Dynamically rendered -->
-              </div>
+              <div id="intel-records-list" class="records-list"></div>
             </div>
           </div>
         </form>
       </section>
 
-      <!-- ==================== VIEW 3: 視覺化人物關係圖 ==================== -->
+      <!-- ==================== VIEW 3: LINE 對話分析助手 ==================== -->
+      <section id="view-line" class="view-section">
+        <div class="person-top-bar">
+          <div class="person-top-left">
+            <button type="button" id="btn-line-back" class="btn btn-ghost btn-sm">
+              ← 返回
+            </button>
+            <div id="line-target-banner" class="line-target-banner">
+              ⚡ 快速分析模式（分析後選擇歸類對象或建立新人物）
+            </div>
+          </div>
+          <div class="person-top-actions">
+            <button type="button" id="btn-line-reset" class="btn btn-outline btn-sm">
+              🧹 清空本次截圖與結果
+            </button>
+          </div>
+        </div>
+
+        <!-- 雙模式切換（模式 A: Gemini API / 模式 B: 免 API 複製提示詞） -->
+        <div class="dossier-card line-mode-card">
+          <div class="line-mode-bar">
+            <button type="button" id="btn-line-mode-api" class="line-mode-tab is-active">
+              ✨ 模式 A：Gemini API 自動視覺分析
+            </button>
+            <button type="button" id="btn-line-mode-prompt" class="line-mode-tab">
+              📋 模式 B：免 API 一鍵複製提示詞
+            </button>
+          </div>
+          <div id="line-mode-api-notice" class="status-callout is-error hidden" style="margin-top:10px;">
+            尚未在設定頁填入 Gemini API Key，無法使用模式 A 自動分析。
+            <button type="button" id="btn-line-goto-settings" class="btn btn-outline btn-xs" style="margin-left:8px;">前往設定 API Key</button>
+          </div>
+        </div>
+
+        <div class="line-workspace-grid">
+          <!-- 左側 / 上方：截圖上傳（自動壓縮）與對話文字輸入 -->
+          <div class="dossier-card">
+            <div class="dossier-card-head">
+              <span class="layer-pill layer-pill-emerald">輸入對話</span>
+              <h2>上傳截圖或貼上 LINE 對話</h2>
+            </div>
+
+            <!-- 多圖上傳區 -->
+            <div id="line-image-dropzone" class="line-dropzone" tabindex="0">
+              <input type="file" id="line-image-input" accept="image/*" multiple class="hidden">
+              <div class="dropzone-icon">🖼️</div>
+              <p class="dropzone-title">點擊選取、拖曳或直接按 <code>Ctrl+V</code> 貼上 LINE 對話截圖（支援多張）</p>
+              <p class="form-hint">前端自動等比例縮放至 <strong>1080px / JPEG 0.75</strong>（省 80%+ 流量），分析後立即釋放記憶體，<strong>絕不存入資料庫或 localStorage</strong>。</p>
+              <div class="btn-row" style="justify-content:center;margin-top:10px;">
+                <button type="button" id="btn-choose-line-images" class="btn btn-outline btn-sm">選取截圖檔案</button>
+                <button type="button" id="btn-clear-line-images" class="btn btn-ghost btn-xs hidden">移除全部截圖</button>
+              </div>
+            </div>
+
+            <div id="line-compression-summary" class="form-hint hidden" style="margin-top:8px;"></div>
+            <div id="line-images-preview" class="line-images-preview hidden"></div>
+
+            <div class="form-group" style="margin-top:14px;">
+              <label for="line-scenario-input">目前情境 / 我想達成的目標（選填）</label>
+              <input type="text" id="line-scenario-input" class="form-control" placeholder="例如：想自然約對方週末喝咖啡、禮貌婉拒推銷、確認專案時程...">
+            </div>
+
+            <div class="form-group" style="margin-top:12px;">
+              <label for="line-chat-text">補充純文字對話（若無截圖可直接貼上對話紀錄）</label>
+              <textarea id="line-chat-text" class="form-control" rows="5" placeholder="例如：&#10;對方：這週好累喔，加班到剛剛&#10;我：辛苦了！要不要週末找間咖啡廳放鬆一下？&#10;對方：哈哈看狀況欸，最近事情有點多"></textarea>
+            </div>
+
+            <!-- 模式 A 執行區 -->
+            <div id="line-action-api" class="line-action-box">
+              <button type="button" id="btn-run-gemini-analysis" class="btn btn-line btn-block">
+                ✨ 開始 Gemini 視覺與對話分析
+              </button>
+              <div id="line-loading-indicator" class="line-loading hidden">
+                正在壓縮傳送並進行 AI 分析中，請稍候...
+              </div>
+            </div>
+
+            <!-- 模式 B 複製提示詞區 -->
+            <div id="line-action-prompt" class="line-action-box hidden">
+              <button type="button" id="btn-copy-ai-prompt" class="btn btn-primary btn-block">
+                📋 一鍵複製完整分析提示詞（貼至 Google AI / Gemini 搭配截圖）
+              </button>
+              <div class="form-group" style="margin-top:10px;">
+                <label for="line-prompt-preview">組裝後的提示詞預覽</label>
+                <textarea id="line-prompt-preview" class="form-control code-textarea" rows="6" readonly></textarea>
+              </div>
+              <div class="form-group" style="margin-top:10px;">
+                <label for="line-manual-ai-output">貼回 Google AI 的回覆內容（選填，可自動拆解並歸檔情報）</label>
+                <textarea id="line-manual-ai-output" class="form-control" rows="4" placeholder="將外部 AI 產出的分析文字或 JSON 摘要貼到這裡，點擊下方按鈕即可轉成可儲存的情報卡..."></textarea>
+                <button type="button" id="btn-parse-manual-ai" class="btn btn-outline btn-sm" style="margin-top:6px;">
+                  🪄 解析貼回的 AI 回覆以儲存情報
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 右側 / 下方：AI 分析結果與情報歸檔 -->
+          <div id="line-analysis-results" class="dossier-card hidden">
+            <div class="dossier-card-head">
+              <span class="layer-pill layer-pill-blue">分析報告</span>
+              <h2>情緒潛台詞、建議回覆與新情報</h2>
+            </div>
+
+            <!-- 1. 情緒與潛台詞 -->
+            <div class="mood-insight-box">
+              <div class="mood-insight-title">🧠 對方情緒與潛台詞判讀（右綠氣泡＝我 ／ 左白氣泡＝對方）</div>
+              <p id="line-result-mood" class="mood-insight-text"></p>
+            </div>
+
+            <!-- 2. 三種語氣建議回覆 -->
+            <div class="sub-section-block">
+              <h3 class="sub-heading">💬 3 種不同語氣建議回覆（點擊一鍵複製）</h3>
+              <div id="line-result-replies" class="replies-grid"></div>
+            </div>
+
+            <!-- 3. 萃取的新情報條目 -->
+            <div class="sub-section-block">
+              <div class="label-with-toggle" style="margin-bottom:8px;">
+                <h3 class="sub-heading" style="margin:0;">📌 從對話萃取的新情報 / 互動事件</h3>
+                <button type="button" id="btn-line-add-manual-intel" class="btn btn-outline btn-xs">
+                  ＋ 手動補充一條
+                </button>
+              </div>
+              <div id="line-result-intel-list" class="intel-extract-list"></div>
+            </div>
+
+            <!-- 4. AI 辨識出的背景/喜好補充建議 -->
+            <div id="line-result-profile-suggestions-wrap" class="sub-section-block hidden">
+              <h3 class="sub-heading">✨ 偵測到可更新 / 預填的人物檔案欄位</h3>
+              <div id="line-result-profile-suggestions" class="profile-suggestions-list"></div>
+            </div>
+
+            <!-- 儲存動作列（雙入口分流） -->
+            <div class="line-save-footer">
+              <button type="button" id="btn-line-save-locked" class="btn btn-primary hidden">
+                💾 儲存情報至目前對象
+              </button>
+              <button type="button" id="btn-line-open-classify" class="btn btn-line hidden">
+                💾 儲存並歸類此對話
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 4: 視覺化人物關係圖 ==================== -->
       <section id="view-graph" class="view-section">
         <div class="graph-toolbar">
           <div class="graph-toolbar-group">
@@ -500,13 +642,13 @@
         </div>
       </section>
 
-      <!-- ==================== VIEW 4: 設定與備份頁面 ==================== -->
+      <!-- ==================== VIEW 5: 設定與備份頁面 ==================== -->
       <section id="view-settings" class="view-section">
         <div id="settings-setup-banner" class="setup-banner hidden">
           <div class="setup-banner-icon">🔗</div>
           <div>
             <h3>尚未設定 Google Apps Script 雲端資料庫網址</h3>
-            <p>為了確保安全性，系統未寫死任何後端網址。請將您部署好的 GAS Web App URL 貼入下方欄位並儲存，即可開始同步「01_人物檔案」、「02_人物關係連線」與「03_互動與情報紀錄」。</p>
+            <p>為了確保安全性，系統未寫死任何後端網址或金鑰。請貼入您部署好的 GAS Web App URL，或直接透過網址帶入 <code>?gas=您的網址</code> 參數自動寫入。</p>
           </div>
         </div>
 
@@ -527,39 +669,56 @@
                 placeholder="https://script.google.com/macros/s/.../exec"
                 autocomplete="off"
               >
-              <small class="form-hint">請確認您的 Apps Script 部署權限設為「所有人」，且網址結尾為 <code>/exec</code>。</small>
+              <small class="form-hint">部署權限請設為「所有人」，且支援網址帶入 <code>?gas=...</code> 免輸入自動寫入並清除參數。</small>
             </div>
 
             <div class="btn-row">
               <button type="button" id="btn-save-gas-url" class="btn btn-primary">儲存並測試連線</button>
+              <button type="button" id="btn-copy-gas-share-link" class="btn btn-outline">複製 ?gas= 快速連結</button>
               <button type="button" id="btn-clear-gas-url" class="btn btn-ghost">清除網址</button>
             </div>
 
             <div id="gas-connection-status" class="status-callout hidden"></div>
           </div>
 
-          <!-- LINE 對話分析 App 跳轉設定 -->
+          <!-- Gemini API 設定（零費用模式 A） -->
           <div class="dossier-card">
             <div class="dossier-card-head">
-              <span class="layer-pill layer-pill-emerald">跨 App 整合</span>
-              <h2>LINE 對話分析助手網址（選填）</h2>
+              <span class="layer-pill layer-pill-emerald">AI 視覺分析</span>
+              <h2>Gemini API 設定（選填，免填亦可用模式 B）</h2>
             </div>
 
             <div class="form-group">
-              <label for="input-line-app-url">LINE 對話分析 App URL</label>
-              <input
-                type="url"
-                id="input-line-app-url"
-                class="form-control"
-                placeholder="https://your-username.github.io/line-analyzer/"
-                autocomplete="off"
-              >
-              <small class="form-hint">設定後，在人物檔案點擊「💬 分析與此人的 LINE 對話」會自動複製完整 JSON 到剪貼簿，並直接開啟該網址透過 URL Hash 帶入資料。</small>
+              <label for="input-gemini-key">Gemini API Key（僅存於您的瀏覽器 localStorage）</label>
+              <div class="password-input-wrap">
+                <input
+                  type="password"
+                  id="input-gemini-key"
+                  class="form-control"
+                  placeholder="AIzaSy..."
+                  autocomplete="off"
+                >
+                <button type="button" id="btn-toggle-gemini-key" class="btn btn-ghost btn-xs">顯示</button>
+              </div>
+              <small class="form-hint">未填入 Key 時，可使用「模式 B：一鍵複製提示詞」貼至免費版 Google AI / Gemini 網頁或 App。</small>
             </div>
 
-            <div class="btn-row">
-              <button type="button" id="btn-save-line-app-url" class="btn btn-outline">儲存跳轉網址</button>
+            <div class="form-group" style="margin-top:10px;">
+              <label for="input-gemini-model">分析模型名稱（預設：gemini-3.8-flash）</label>
+              <input
+                type="text"
+                id="input-gemini-model"
+                class="form-control"
+                value="gemini-3.8-flash"
+                placeholder="gemini-3.8-flash"
+              >
             </div>
+
+            <div class="btn-row" style="margin-top:12px;">
+              <button type="button" id="btn-save-gemini-config" class="btn btn-primary">儲存 AI 設定</button>
+              <button type="button" id="btn-clear-gemini-key" class="btn btn-ghost">清除金鑰</button>
+            </div>
+            <div id="gemini-config-status" class="status-callout hidden"></div>
           </div>
 
           <!-- 同步狀態與快取資訊 -->
@@ -627,6 +786,10 @@
         <span>👥</span>
         <small>人物清單</small>
       </button>
+      <button type="button" class="mobile-nav-btn" data-nav="line">
+        <span>💬</span>
+        <small>對話分析</small>
+      </button>
       <button type="button" class="mobile-nav-btn" data-nav="graph">
         <span>🕸️</span>
         <small>關係圖</small>
@@ -661,7 +824,6 @@
           </button>
         </div>
 
-        <!-- 軌道 A: 常用篩選 -->
         <div id="panel-track-filter" class="track-panel">
           <div class="form-group">
             <label for="chip-filter-field">篩選欄位</label>
@@ -699,7 +861,6 @@
           </div>
         </div>
 
-        <!-- 軌道 B: 常用關鍵字 -->
         <div id="panel-track-keyword" class="track-panel hidden">
           <div class="form-group">
             <label for="chip-keyword-value">搜尋關鍵字（將比對人物所有欄位與互動/情報紀錄）</label>
@@ -873,24 +1034,116 @@
     </div>
   </div>
 
-  <!-- Modal: LINE 對話分析交接確認 -->
-  <div id="modal-line-handoff" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-line-handoff-title">
-    <div class="modal-card">
+  <!-- Modal: 外部快速分析 → 歸類選擇視窗（選項 A：現有聯絡人 ／ 選項 B：建立新聯絡人） -->
+  <div id="modal-line-classify" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-line-classify-title">
+    <div class="modal-card modal-lg">
       <div class="modal-head">
-        <h3 id="modal-line-handoff-title">💬 已複製人物完整情報 JSON</h3>
-        <button type="button" class="modal-close" data-close-modal="modal-line-handoff" aria-label="關閉">✕</button>
+        <h3 id="modal-line-classify-title">💾 儲存並歸類此 LINE 對話</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-line-classify" aria-label="關閉">✕</button>
       </div>
       <div class="modal-body">
-        <p class="form-hint">
-          已將此人物的完整檔案與紀錄複製到系統剪貼簿。由於尚未在設定頁填入「LINE 對話分析 App URL」，您可直接前往該 App 貼上此 JSON，或在設定頁填入網址以啟用一鍵自動開頁帶入。
-        </p>
-        <textarea id="line-handoff-preview" class="form-control code-textarea" rows="8" readonly></textarea>
-      </div>
-      <div class="modal-foot modal-foot-between">
-        <button type="button" id="btn-line-handoff-goto-settings" class="btn btn-outline">前往設定跳轉網址</button>
-        <div class="btn-row">
-          <button type="button" id="btn-line-handoff-copy" class="btn btn-ghost">再次複製</button>
-          <button type="button" class="btn btn-primary" data-close-modal="modal-line-handoff">完成</button>
+        <div class="track-switch-tabs">
+          <button type="button" id="tab-classify-existing" class="track-tab is-filter is-active">
+            👤 選項 A：選擇現有聯絡人
+          </button>
+          <button type="button" id="tab-classify-new" class="track-tab is-keyword">
+            ✨ 選項 B：建立新的聯絡人（AI 自動預填）
+          </button>
+        </div>
+
+        <!-- 選項 A：選擇現有聯絡人 -->
+        <div id="panel-classify-existing" class="track-panel">
+          <div class="form-group">
+            <label for="classify-person-search">搜尋並點選既有人物</label>
+            <input type="search" id="classify-person-search" class="form-control" placeholder="輸入姓名、暱稱或公司快速篩選...">
+          </div>
+          <div id="classify-person-list" class="classify-person-list"></div>
+          <label class="checkbox-inline" style="margin-top:10px;">
+            <input type="checkbox" id="checkbox-classify-merge-profile" checked>
+            <span>同時將勾選的 AI 欄位建議（喜好/禁忌/近況等）附加更新至該人物檔案</span>
+          </label>
+          <div class="btn-row" style="justify-content:flex-end;margin-top:14px;">
+            <button type="button" class="btn btn-ghost" data-close-modal="modal-line-classify">取消</button>
+            <button type="button" id="btn-confirm-classify-existing" class="btn btn-primary">寫入選擇的聯絡人</button>
+          </div>
+        </div>
+
+        <!-- 選項 B：建立新的聯絡人（自動帶入 AI 辨識資料） -->
+        <div id="panel-classify-new" class="track-panel hidden">
+          <p class="form-hint" style="margin-bottom:10px;">
+            系統已將 AI 從本次對話中辨識出的背景、喜好、性格與情報預填於下方，您可微調後一鍵建檔：
+          </p>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="classify-new-name">新聯絡人姓名 <span class="required">*</span></label>
+              <input type="text" id="classify-new-name" class="form-control" placeholder="請輸入姓名或稱呼">
+            </div>
+            <div class="form-group">
+              <label for="classify-new-nickname">暱稱 / 英文名</label>
+              <input type="text" id="classify-new-nickname" class="form-control">
+            </div>
+            <div class="form-group">
+              <label for="classify-new-closeness">親近程度</label>
+              <select id="classify-new-closeness" class="form-control">
+                <option value="摯友">摯友</option>
+                <option value="核心人脈">核心人脈</option>
+                <option value="一般朋友" selected>一般朋友</option>
+                <option value="點頭之交">點頭之交</option>
+                <option value="不熟">不熟</option>
+              </select>
+            </div>
+            <div class="form-group" style="justify-content:flex-end;">
+              <label class="unfamiliar-toggle-pill" style="align-self:flex-start;padding:7px 12px;">
+                <input type="checkbox" id="classify-new-unfamiliar">
+                <span>標記為不熟</span>
+              </label>
+            </div>
+            <div class="form-group">
+              <label for="classify-new-company">公司</label>
+              <input type="text" id="classify-new-company" class="form-control" list="datalist-companies">
+            </div>
+            <div class="form-group">
+              <label for="classify-new-job-title">職稱</label>
+              <input type="text" id="classify-new-job-title" class="form-control">
+            </div>
+            <div class="form-group">
+              <label for="classify-new-region">地區</label>
+              <input type="text" id="classify-new-region" class="form-control" list="datalist-regions">
+            </div>
+            <div class="form-group">
+              <label for="classify-new-appearance">外貌或性格特徵</label>
+              <input type="text" id="classify-new-appearance" class="form-control">
+            </div>
+            <div class="form-group">
+              <label for="classify-new-food">飲食偏好與禁忌</label>
+              <textarea id="classify-new-food" class="form-control" rows="2"></textarea>
+            </div>
+            <div class="form-group">
+              <label for="classify-new-interests">興趣與休閒</label>
+              <textarea id="classify-new-interests" class="form-control" rows="2"></textarea>
+            </div>
+            <div class="form-group">
+              <label for="classify-new-favorites">喜歡的事物</label>
+              <textarea id="classify-new-favorites" class="form-control" rows="2"></textarea>
+            </div>
+            <div class="form-group">
+              <label for="classify-new-taboos">社交地雷</label>
+              <textarea id="classify-new-taboos" class="form-control" rows="2"></textarea>
+            </div>
+            <div class="form-group">
+              <label for="classify-new-family">家庭與重要關係</label>
+              <textarea id="classify-new-family" class="form-control" rows="2"></textarea>
+            </div>
+            <div class="form-group">
+              <label for="classify-new-goals">近期目標與煩惱</label>
+              <textarea id="classify-new-goals" class="form-control" rows="2"></textarea>
+            </div>
+          </div>
+
+          <div class="btn-row" style="justify-content:flex-end;margin-top:14px;">
+            <button type="button" class="btn btn-ghost" data-close-modal="modal-line-classify">取消</button>
+            <button type="button" id="btn-confirm-classify-new" class="btn btn-line">建立新人物並寫入情報</button>
+          </div>
         </div>
       </div>
     </div>

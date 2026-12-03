@@ -1,9 +1,10 @@
-const CACHE_NAME = 'personal-crm-v1';
+const CACHE_NAME = 'personal-crm-v2';
 const STATIC_ASSETS = [
   './',
   './styles.css',
   './api.js',
   './graph.js',
+  './line-analyzer.js',
   './app.js',
   './manifest.json'
 ];
@@ -34,10 +35,11 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // Never intercept or cache Google Apps Script API traffic
+  // Never intercept or cache Google Apps Script or Gemini API traffic
   if (
     url.hostname.includes('script.google.com') ||
-    url.hostname.includes('script.googleusercontent.com')
+    url.hostname.includes('script.googleusercontent.com') ||
+    url.hostname.includes('generativelanguage.googleapis.com')
   ) {
     return;
   }
@@ -47,8 +49,6 @@ self.addEventListener('fetch', (event) => {
   if (!isSameOrigin && !isAllowedCdn) return;
 
   const isNavigate = req.mode === 'navigate';
-  // Normalize /index.html navigations to './' so Cloudflare Pages' 308 redirect
-  // never causes "redirected response used for a request whose redirect mode is not follow"
   const normalizedTarget =
     isSameOrigin && isNavigate && url.pathname.endsWith('/index.html')
       ? './'

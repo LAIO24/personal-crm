@@ -3,12 +3,15 @@
 
   const STORAGE_KEYS = {
     GAS_URL: 'pcrm_gas_url',
-    LINE_APP_URL: 'pcrm_line_app_url',
+    GEMINI_API_KEY: 'pcrm_gemini_key',
+    GEMINI_MODEL: 'pcrm_gemini_model',
     CACHE_DATA: 'pcrm_cache_data',
     SAVED_CHIPS: 'pcrm_saved_chips',
     CUSTOM_CLUSTERS: 'pcrm_custom_clusters',
     GRAPH_POSITIONS: 'pcrm_graph_positions'
   };
+
+  const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
 
   const PERSON_FIELDS = [
     'personId',
@@ -53,7 +56,6 @@
     'hasDate',
     'dateStr',
     'content',
-    'sourceApp',
     'createdAt'
   ];
 
@@ -138,13 +140,13 @@
       } else if (field === 'recordType') {
         const rt = String(src[field] || '').trim().toLowerCase();
         out[field] = rt === 'intel' ? 'intel' : 'interaction';
-      } else if (field === 'sourceApp') {
-        const sa = String(src[field] || '').trim().toLowerCase();
-        out[field] = sa === 'line_analyzer' ? 'line_analyzer' : 'crm';
       } else {
         out[field] = src[field] === null || src[field] === undefined ? '' : String(src[field]);
       }
     });
+    if (src.sourceApp !== undefined) {
+      out.sourceApp = String(src.sourceApp || '').trim();
+    }
     return out;
   }
 
@@ -162,18 +164,70 @@
     return clean;
   }
 
-  function getLineAppUrl() {
-    return String(localStorage.getItem(STORAGE_KEYS.LINE_APP_URL) || '').trim();
+  function getGeminiApiKey() {
+    return String(localStorage.getItem(STORAGE_KEYS.GEMINI_API_KEY) || '').trim();
   }
 
-  function setLineAppUrl(url) {
-    const clean = String(url || '').trim();
+  function setGeminiApiKey(key) {
+    const clean = String(key || '').trim();
     if (clean) {
-      localStorage.setItem(STORAGE_KEYS.LINE_APP_URL, clean);
+      localStorage.setItem(STORAGE_KEYS.GEMINI_API_KEY, clean);
     } else {
-      localStorage.removeItem(STORAGE_KEYS.LINE_APP_URL);
+      localStorage.removeItem(STORAGE_KEYS.GEMINI_API_KEY);
     }
     return clean;
+  }
+
+  function getGeminiModel() {
+    return String(localStorage.getItem(STORAGE_KEYS.GEMINI_MODEL) || '').trim() || DEFAULT_GEMINI_MODEL;
+  }
+
+  function setGeminiModel(model) {
+    const clean = String(model || '').trim() || DEFAULT_GEMINI_MODEL;
+    localStorage.setItem(STORAGE_KEYS.GEMINI_MODEL, clean);
+    return clean;
+  }
+
+  function validateGasUrl(url) {
+    if (!url) {
+      throw new Error('尚未設定 GAS Web App URL，請先至設定頁填入。');
+    }
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch (e) {
+      throw new Error('GAS Web App URL 格式不正確。');
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new Error('GAS Web App URL 必須使用 https:// 開頭。');
+    }
+    return parsed.toString();
+  }
+
+  /**
+   * 讀取網址列 ?gas=... 參數：自動寫入 localStorage 並從網址列安全清除參數
+   */
+  function consumeGasUrlFromQueryParam() {
+    try {
+      const urlObj = new URL(global.location.href);
+      const gasParam = urlObj.searchParams.get('gas');
+      if (!gasParam) {
+        return { captured: false, url: getGasUrl() };
+      }
+      const trimmed = String(gasParam).trim();
+      let savedUrl = '';
+      if (trimmed) {
+        savedUrl = validateGasUrl(trimmed);
+        setGasUrl(savedUrl);
+      }
+      urlObj.searchParams.delete('gas');
+      const cleanQuery = urlObj.searchParams.toString();
+      const cleanUrl = `${urlObj.pathname}${cleanQuery ? `?${cleanQuery}` : ''}${urlObj.hash || ''}`;
+      global.history.replaceState({}, global.document.title, cleanUrl);
+      return { captured: Boolean(savedUrl), url: savedUrl };
+    } catch (e) {
+      return { captured: false, url: getGasUrl(), error: e.message };
+    }
   }
 
   function loadCache() {
@@ -233,22 +287,6 @@
 
   function saveGraphPositions(posMap) {
     localStorage.setItem(STORAGE_KEYS.GRAPH_POSITIONS, JSON.stringify(posMap || {}));
-  }
-
-  function validateGasUrl(url) {
-    if (!url) {
-      throw new Error('尚未設定 GAS Web App URL，請先至設定頁填入。');
-    }
-    let parsed;
-    try {
-      parsed = new URL(url);
-    } catch (e) {
-      throw new Error('GAS Web App URL 格式不正確。');
-    }
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      throw new Error('GAS Web App URL 必須使用 https:// 開頭。');
-    }
-    return parsed.toString();
   }
 
   async function fetchAllData(overrideUrl) {
@@ -403,10 +441,62 @@
     return { synced: false, personUpdatedAt: getTodayDateStr() };
   }
 
+  async function syncFromLineAnalyzer(syncPayload) {
+    const personId = String(syncPayload.personId || '').trim();
+    if (!personId) {
+      throw new Error('syncFromLineAnalyzer 缺少 personId');
+    }
+
+    const nowIso = new Date().toISOString();
+    const preparedRecords = (syncPayload.records || [])
+      .filter((r) => r && String(r.content || '').trim())
+      .map((r) =>
+        normalizeRecord({
+          recordId: r.recordId || generateLocalId('r'),
+          personId,
+          recordType: r.recordType === 'interaction' ? 'interaction' : 'intel',
+          hasDate: Boolean(r.hasDate),
+          dateStr: r.hasDate ? String(r.dateStr || '').trim() : '',
+          content: String(r.content || '').trim(),
+          sourceApp: 'line_analyzer',
+          createdAt: r.createdAt || nowIso
+        })
+      );
+
+    const payload = {
+      action: 'syncFromLineAnalyzer',
+      personId,
+      mergeMode: syncPayload.mergeMode || 'append',
+      records: preparedRecords,
+      profileUpdates: syncPayload.profileUpdates || {}
+    };
+
+    if (getGasUrl()) {
+      const resp = await postAction(payload);
+      return {
+        synced: true,
+        syncedAt: resp.syncedAt || getTodayDateStr(),
+        addedRecords: Array.isArray(resp.addedRecords)
+          ? resp.addedRecords.map(normalizeRecord)
+          : preparedRecords,
+        updatedPersons: Array.isArray(resp.updatedPersons)
+          ? resp.updatedPersons.map(normalizePerson)
+          : []
+      };
+    }
+
+    return {
+      synced: false,
+      syncedAt: getTodayDateStr(),
+      addedRecords: preparedRecords,
+      updatedPersons: []
+    };
+  }
+
   function exportBackupJson(state) {
     const backup = {
       app: 'PersonalCRM',
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       persons: (state.persons || []).map(normalizePerson),
       edges: (state.edges || []).map(normalizeEdge),
@@ -441,6 +531,7 @@
 
   global.CRM_API = {
     STORAGE_KEYS,
+    DEFAULT_GEMINI_MODEL,
     PERSON_FIELDS,
     EDGE_FIELDS,
     RECORD_FIELDS,
@@ -451,8 +542,11 @@
     normalizeRecord,
     getGasUrl,
     setGasUrl,
-    getLineAppUrl,
-    setLineAppUrl,
+    getGeminiApiKey,
+    setGeminiApiKey,
+    getGeminiModel,
+    setGeminiModel,
+    consumeGasUrlFromQueryParam,
     loadCache,
     saveCache,
     loadSavedChips,
@@ -469,6 +563,7 @@
     deleteEdge,
     saveRecord,
     deleteRecord,
+    syncFromLineAnalyzer,
     exportBackupJson,
     parseImportBackupJson
   };
