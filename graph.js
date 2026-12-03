@@ -185,8 +185,8 @@
     });
 
     persons.forEach((p) => {
-      const isUnfamiliar = p.closeness === '不熟' || Boolean(p.isUnfamiliar);
       const isCore = Boolean(p.isCoreNetwork);
+      const closeness = p.closeness || '一般朋友';
       const avatarImg =
         p.avatarBase64 && p.avatarBase64.startsWith('data:image/')
           ? p.avatarBase64
@@ -196,8 +196,7 @@
         id: p.personId,
         label: p.nickname ? `${p.name} (${p.nickname})` : p.name || '未命名',
         avatar: avatarImg,
-        closeness: p.closeness || '一般朋友',
-        isUnfamiliar: isUnfamiliar ? 'yes' : 'no',
+        closeness,
         isCoreNetwork: isCore ? 'yes' : 'no'
       };
 
@@ -206,7 +205,7 @@
       }
 
       const clsList = ['person-node'];
-      if (isUnfamiliar) clsList.push('is-unfamiliar');
+      if (closeness === '摯友') clsList.push('is-bestfriend');
       if (isCore) clsList.push('is-core-network');
 
       const nodeEntry = {
@@ -307,11 +306,11 @@
         }
       },
       {
-        selector: 'node.person-node[isUnfamiliar="yes"]',
+        selector: 'node.person-node[closeness="摯友"]',
         style: {
-          'border-color': '#94a3b8',
-          'border-width': 2.5,
-          'border-style': 'dashed'
+          'border-color': '#7c3aed',
+          'border-width': 3,
+          'border-style': 'solid'
         }
       },
       {

@@ -636,11 +636,6 @@ textarea.form-control {
   border-color: #93c5fd;
 }
 
-.person-card.is-unfamiliar-card {
-  border-color: #fca5a5;
-  background: linear-gradient(to bottom right, #ffffff, #fffafa);
-}
-
 .person-card-top {
   display: flex;
   gap: 12px;
@@ -661,10 +656,6 @@ textarea.form-control {
   color: #ffffff;
   border: 2px solid #e2e8f0;
   background: #3b82f6;
-}
-
-.avatar-circle.is-unfamiliar-avatar {
-  border: 2.5px dashed var(--danger);
 }
 
 .avatar-circle img {
@@ -717,8 +708,8 @@ textarea.form-control {
 }
 
 .badge-closeness[data-level="摯友"] {
-  background: #fce7f3;
-  color: #be185d;
+  background: #ede9fe;
+  color: #6d28d9;
 }
 
 .badge-closeness[data-level="好友"] {
@@ -742,8 +733,8 @@ textarea.form-control {
 }
 
 .badge-closeness[data-level="不熟"] {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: #f1f5f9;
+  color: #64748b;
 }
 
 .badge-core-network {
@@ -982,10 +973,6 @@ textarea.form-control {
   box-shadow: var(--shadow-sm);
 }
 
-.person-avatar-lg.is-unfamiliar-avatar {
-  border: 3px dashed var(--danger);
-}
-
 .person-avatar-lg img {
   width: 100%;
   height: 100%;
@@ -1101,8 +1088,8 @@ textarea.form-control {
 }
 
 .closeness-option.is-unfamiliar-opt input:checked + span {
-  background: var(--danger);
-  border-color: var(--danger);
+  background: #64748b;
+  border-color: #64748b;
 }
 
 .ymd-select-row {
@@ -1444,10 +1431,6 @@ textarea.form-control {
   font-weight: 700;
   flex-shrink: 0;
   border: 2px solid var(--border);
-}
-
-.node-card-avatar.is-unfamiliar-avatar {
-  border: 2.5px dashed var(--danger);
 }
 
 .node-card-avatar img {
@@ -2348,10 +2331,6 @@ textarea.form-control {
   border-width: 1.5px;
 }
 
-.person-card .avatar-circle.is-unfamiliar-avatar {
-  border-width: 2px;
-}
-
 .person-card-name {
   font-size: 0.94rem;
   line-height: 1.25;
@@ -2576,10 +2555,6 @@ textarea.form-control {
   border: 2.5px solid var(--border-strong);
 }
 
-.view-avatar-md.is-unfamiliar-avatar {
-  border: 2.5px dashed var(--danger);
-}
-
 .view-avatar-md img {
   width: 100%;
   height: 100%;
@@ -2631,7 +2606,24 @@ textarea.form-control {
   padding: 12px 14px;
 }
 
-/* ==================== 核心人脈紅框、重要日期分頁、直覺便利貼與行動版關係圖 ==================== */
+/* ==================== 摯友紫框、核心人脈紅框、重要日期分頁、直覺便利貼與行動版關係圖 ==================== */
+.person-card.is-bestfriend-card {
+  border: 1.5px solid #8b5cf6;
+  background: linear-gradient(to bottom right, #ffffff, #f5f3ff);
+  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.1);
+}
+
+.person-card.is-bestfriend-card:hover {
+  border-color: #7c3aed;
+}
+
+.avatar-circle.is-bestfriend-avatar,
+.person-avatar-lg.is-bestfriend-avatar,
+.view-avatar-md.is-bestfriend-avatar,
+.node-card-avatar.is-bestfriend-avatar {
+  border: 2.5px solid #7c3aed !important;
+}
+
 .person-card.is-core-card {
   border: 2px solid #dc2626;
   background: linear-gradient(to bottom right, #ffffff, #fff5f5);
@@ -2741,6 +2733,11 @@ textarea.form-control {
   transform: translateY(-1px);
   box-shadow: var(--shadow-md);
   border-color: #93c5fd;
+}
+
+.date-reminder-card.is-bestfriend-card {
+  border: 1.5px solid #8b5cf6;
+  background: linear-gradient(to right, #ffffff, #f5f3ff);
 }
 
 .date-reminder-card.is-core-card {

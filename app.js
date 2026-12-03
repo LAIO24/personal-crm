@@ -165,6 +165,10 @@
     return Boolean(person && person.isCoreNetwork);
   }
 
+  function isPersonBestFriend(person) {
+    return Boolean(person && person.closeness === '摯友');
+  }
+
   async function copyTextToClipboard(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       try {
@@ -471,7 +475,7 @@
     emptyEl.classList.add('hidden');
     grid.innerHTML = filtered
       .map((p) => {
-        const unfamiliar = isPersonUnfamiliar(p);
+        const isBestFriend = isPersonBestFriend(p);
         const isCore = isPersonCore(p);
         const closeness = p.closeness || '一般朋友';
         const updatedDate = formatDateOnly(p.updatedAt) || '尚未記錄';
@@ -480,11 +484,11 @@
 
         const cardClasses = ['person-card'];
         if (isCore) cardClasses.push('is-core-card');
-        else if (unfamiliar) cardClasses.push('is-unfamiliar-card');
+        else if (isBestFriend) cardClasses.push('is-bestfriend-card');
 
         const avatarClasses = ['avatar-circle'];
         if (isCore) avatarClasses.push('is-core-avatar');
-        else if (unfamiliar) avatarClasses.push('is-unfamiliar-avatar');
+        else if (isBestFriend) avatarClasses.push('is-bestfriend-avatar');
 
         return `
           <article class="${cardClasses.join(' ')}" data-person-id="${escapeHtml(p.personId)}">
@@ -682,7 +686,7 @@
       .map((it) => {
         const p = it.person;
         const isCore = isPersonCore(p);
-        const unfamiliar = isPersonUnfamiliar(p);
+        const isBestFriend = isPersonBestFriend(p);
 
         let badgeClass = 'date-countdown-badge';
         let badgeText = `${it.daysUntil} 天後`;
@@ -698,12 +702,17 @@
           badgeClass += ' is-month';
         }
 
+        const cardHighlightClass = isCore
+          ? 'is-core-card'
+          : isBestFriend
+            ? 'is-bestfriend-card'
+            : '';
         const avatarClasses = ['avatar-circle'];
         if (isCore) avatarClasses.push('is-core-avatar');
-        else if (unfamiliar) avatarClasses.push('is-unfamiliar-avatar');
+        else if (isBestFriend) avatarClasses.push('is-bestfriend-avatar');
 
         return `
-          <div class="date-reminder-card ${isCore ? 'is-core-card' : ''}" data-date-pid="${escapeHtml(p.personId)}">
+          <div class="date-reminder-card ${cardHighlightClass}" data-date-pid="${escapeHtml(p.personId)}">
             <div class="date-reminder-left">
               <div class="${avatarClasses.join(' ')}" style="width:42px;height:42px;font-size:0.9rem;">
                 ${renderAvatarHtml(p)}
@@ -864,18 +873,18 @@
     let nameVal;
     let closeness;
     let isCore;
-    let unfamiliar;
+    let isBestFriend;
 
     if (state.personViewMode === 'edit') {
       closeness = getSelectedCloseness();
       isCore = $('input-is-core-network').checked;
-      unfamiliar = closeness === '不熟';
+      isBestFriend = closeness === '摯友';
       nameVal = $('input-name').value.trim();
     } else {
       const p = state.persons.find((x) => x.personId === state.editingPersonId);
       closeness = (p && p.closeness) || '一般朋友';
       isCore = p ? isPersonCore(p) : false;
-      unfamiliar = p ? isPersonUnfamiliar(p) : false;
+      isBestFriend = p ? isPersonBestFriend(p) : false;
       nameVal = (p && p.name) || '';
     }
 
@@ -890,7 +899,7 @@
     $('person-header-core-badge').classList.toggle('hidden', !isCore);
     if ($('person-avatar-preview')) {
       $('person-avatar-preview').classList.toggle('is-core-avatar', isCore);
-      $('person-avatar-preview').classList.toggle('is-unfamiliar-avatar', !isCore && unfamiliar);
+      $('person-avatar-preview').classList.toggle('is-bestfriend-avatar', !isCore && isBestFriend);
     }
   }
 
@@ -944,7 +953,7 @@
     syncInlineMeetupReminderUI(person.nextMeetupReminder);
 
     const detailsEl = $('person-view-details');
-    const unfamiliar = isPersonUnfamiliar(person);
+    const isBestFriend = isPersonBestFriend(person);
     const isCore = isPersonCore(person);
     const cardsHtml = [];
 
@@ -978,7 +987,7 @@
 
     const avatarClasses = ['view-avatar-md'];
     if (isCore) avatarClasses.push('is-core-avatar');
-    else if (unfamiliar) avatarClasses.push('is-unfamiliar-avatar');
+    else if (isBestFriend) avatarClasses.push('is-bestfriend-avatar');
 
     cardsHtml.push(`
       <div class="dossier-card">
@@ -2728,12 +2737,12 @@
     if (!person) return;
     state.selectedGraphPersonId = personId;
 
-    const unfamiliar = isPersonUnfamiliar(person);
+    const isBestFriend = isPersonBestFriend(person);
     const isCore = isPersonCore(person);
     const avatarEl = $('graph-node-avatar');
     avatarEl.innerHTML = renderAvatarHtml(person);
     avatarEl.classList.toggle('is-core-avatar', isCore);
-    avatarEl.classList.toggle('is-unfamiliar-avatar', !isCore && unfamiliar);
+    avatarEl.classList.toggle('is-bestfriend-avatar', !isCore && isBestFriend);
 
     $('graph-node-name').textContent = person.name || '未命名';
     $('graph-node-nickname').textContent = person.nickname ? `暱稱 / 英文名：${person.nickname}` : '';
