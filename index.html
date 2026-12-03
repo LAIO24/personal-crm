@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>人際關係與情報管理系統｜Personal CRM</title>
+  <meta name="description" content="純前端人際關係與情報管理系統 PWA，支援雲端試算表同步、雙軌篩選與互動式人物關係圖譜">
+  <meta name="theme-color" content="#1e3a8a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.4/dist/cytoscape.min.js" defer></script>
+  <script src="./api.js" defer></script>
+  <script src="./graph.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <!-- Top Navigation Header -->
+    <header class="top-header">
+      <div class="header-inner">
+        <div class="brand" id="btn-brand-home" role="button" tabindex="0">
+          <div class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+              <rect width="36" height="36" rx="10" fill="url(#brandGrad)"/>
+              <defs>
+                <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#1e3a8a"/>
+                  <stop offset="100%" stop-color="#2563eb"/>
+                </linearGradient>
+              </defs>
+              <circle cx="14" cy="14" r="4.2" stroke="#fff" stroke-width="2"/>
+              <path d="M8 25c0-3.5 2.7-5.8 6-5.8s6 2.3 6 5.8" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="24.5" cy="13.5" r="3" stroke="#fbbf24" stroke-width="1.8"/>
+              <path d="M21.5 24c.6-2.4 2.2-4 4.2-4 2 0 3.5 1.6 4 4" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-title">人際關係與情報管理系統</span>
+            <span class="brand-subtitle">Personal CRM</span>
+          </div>
+        </div>
+
+        <nav class="desktop-nav" aria-label="主導覽">
+          <button type="button" class="nav-tab is-active" data-nav="home">
+            <span class="nav-icon">👥</span>
+            <span>人物清單</span>
+          </button>
+          <button type="button" class="nav-tab" data-nav="graph">
+            <span class="nav-icon">🕸️</span>
+            <span>人物關係圖</span>
+          </button>
+          <button type="button" class="nav-tab" data-nav="settings">
+            <span class="nav-icon">⚙️</span>
+            <span>設定與備份</span>
+          </button>
+        </nav>
+
+        <div class="header-actions">
+          <button type="button" id="sync-status-pill" class="sync-pill" title="同步狀態">
+            <span class="sync-dot"></span>
+            <span id="sync-status-text">本地快取</span>
+          </button>
+          <button type="button" id="btn-home-sync" class="btn btn-ghost btn-sm" title="立即從雲端同步">
+            🔄 同步
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Views Container -->
+    <main class="main-content">
+      <!-- ==================== VIEW 1: 人物清單首頁 ==================== -->
+      <section id="view-home" class="view-section is-active">
+        <div class="home-toolbar">
+          <div class="search-box-wrap">
+            <span class="search-icon" aria-hidden="true">🔍</span>
+            <input
+              type="search"
+              id="home-search-input"
+              class="search-input"
+              placeholder="搜尋姓名、暱稱、公司、地區、喜好、禁忌或情報內容..."
+              autocomplete="off"
+            >
+            <button type="button" id="btn-clear-search" class="btn-clear-input hidden" aria-label="清除搜尋">✕</button>
+          </div>
+
+          <div class="toolbar-right">
+            <select id="home-sort-select" class="select-control select-sm" aria-label="排序方式">
+              <option value="updatedAt_desc">最後更新（新到舊）</option>
+              <option value="closeness">親近程度優先</option>
+              <option value="name">姓名筆畫 / 字母</option>
+            </select>
+            <button type="button" id="btn-new-person" class="btn btn-primary">
+              ＋ 新增人物
+            </button>
+          </div>
+        </div>
+
+        <!-- 雙軌常用篩選與關鍵字列 -->
+        <div class="filter-bar-card">
+          <div class="filter-bar-header">
+            <div class="filter-legend">
+              <span class="legend-label">雙軌快篩：</span>
+              <span class="legend-dot legend-filter">常用篩選</span>
+              <span class="legend-dot legend-keyword">常用關鍵字</span>
+            </div>
+            <div class="filter-bar-controls">
+              <button type="button" id="btn-open-add-chip" class="btn btn-outline btn-xs" title="新增常用篩選或常用關鍵字">
+                ＋ 新增條件
+              </button>
+              <button type="button" id="btn-open-manage-chips" class="btn btn-ghost btn-xs">
+                管理標籤
+              </button>
+            </div>
+          </div>
+
+          <div id="filter-chips-bar" class="filter-chips-bar">
+            <!-- Dynamically rendered by app.js -->
+          </div>
+
+          <div id="home-result-meta" class="home-result-meta">
+            顯示 <strong id="home-result-count">0</strong> 位人物
+          </div>
+        </div>
+
+        <!-- 人物清單卡片格線 -->
+        <div id="person-cards-grid" class="person-cards-grid">
+          <!-- Dynamically rendered by app.js -->
+        </div>
+
+        <div id="home-empty-state" class="empty-state hidden">
+          <div class="empty-icon">📇</div>
+          <h3>目前沒有符合的人物檔案</h3>
+          <p>點擊右上角「＋ 新增人物」開始建檔，或清除目前的篩選條件。</p>
+          <button type="button" id="btn-empty-add-person" class="btn btn-primary">＋ 建立第一位人物</button>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: 人物檔案詳情與編輯頁 ==================== -->
+      <section id="view-person" class="view-section">
+        <div class="person-top-bar">
+          <div class="person-top-left">
+            <button type="button" id="btn-person-back" class="btn btn-ghost btn-sm">
+              ← 返回清單
+            </button>
+            <div class="person-title-group">
+              <h1 id="person-view-title" class="person-view-title">新增人物檔案</h1>
+              <div class="person-header-badges">
+                <span id="person-header-closeness-badge" class="badge-closeness">一般朋友</span>
+                <span id="person-header-unfamiliar-badge" class="badge-unfamiliar hidden">⚠ 不熟</span>
+                <span id="person-header-updated-at" class="person-updated-text">最後更新：尚未儲存</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="person-top-actions">
+            <button type="button" id="btn-line-analyze" class="btn btn-line btn-sm">
+              💬 分析與此人的 LINE 對話
+            </button>
+            <button type="button" id="btn-duplicate-person" class="btn btn-outline btn-sm">
+              📋 複製此人物
+            </button>
+            <button type="button" id="btn-delete-person" class="btn btn-danger-outline btn-sm">
+              🗑️ 刪除
+            </button>
+            <button type="button" id="btn-save-person" class="btn btn-primary btn-sm">
+              💾 儲存檔案
+            </button>
+          </div>
+        </div>
+
+        <form id="person-form" class="person-dossier-layout" onsubmit="return false;">
+          <!-- 頭像與第一層：基礎識別 -->
+          <div class="dossier-card">
+            <div class="dossier-card-head">
+              <span class="layer-pill">第一層</span>
+              <h2>基礎識別資料</h2>
+            </div>
+
+            <div class="profile-identity-grid">
+              <!-- Avatar Column -->
+              <div class="avatar-editor-box">
+                <div id="person-avatar-preview" class="person-avatar-lg">
+                  <!-- Avatar img or initials -->
+                </div>
+                <input type="file" id="person-avatar-input" accept="image/*" class="hidden">
+                <div class="avatar-btn-row">
+                  <button type="button" id="btn-upload-avatar" class="btn btn-outline btn-xs">上傳 / 裁切頭像</button>
+                  <button type="button" id="btn-remove-avatar" class="btn btn-ghost btn-xs hidden">移除</button>
+                </div>
+              </div>
+
+              <!-- Core Fields -->
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="input-name">姓名 <span class="required">*</span></label>
+                  <input type="text" id="input-name" class="form-control" placeholder="例如：陳柏翰" required>
+                </div>
+                <div class="form-group">
+                  <label for="input-nickname">暱稱 / 英文名</label>
+                  <input type="text" id="input-nickname" class="form-control" placeholder="例如：Hank、阿翰">
+                </div>
+
+                <div class="form-group span-2">
+                  <div class="label-with-toggle">
+                    <label>親近程度</label>
+                    <label class="unfamiliar-toggle-pill">
+                      <input type="checkbox" id="input-is-unfamiliar">
+                      <span>標記為不熟</span>
+                    </label>
+                  </div>
+                  <div id="closeness-radio-group" class="closeness-radio-group">
+                    <label class="closeness-option">
+                      <input type="radio" name="closeness" value="摯友">
+                      <span>摯友</span>
+                    </label>
+                    <label class="closeness-option">
+                      <input type="radio" name="closeness" value="核心人脈">
+                      <span>核心人脈</span>
+                    </label>
+                    <label class="closeness-option">
+                      <input type="radio" name="closeness" value="一般朋友" checked>
+                      <span>一般朋友</span>
+                    </label>
+                    <label class="closeness-option">
+                      <input type="radio" name="closeness" value="點頭之交">
+                      <span>點頭之交</span>
+                    </label>
+                    <label class="closeness-option is-unfamiliar-opt">
+                      <input type="radio" name="closeness" value="不熟">
+                      <span>不熟</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="input-met-occasion">認識場合</label>
+                  <input type="text" id="input-met-occasion" class="form-control" placeholder="例如：台北匹克球社團聚會">
+                </div>
+                <div class="form-group">
+                  <label>認識時間（年 / 月 / 日 皆可單獨取消）</label>
+                  <div class="ymd-select-row">
+                    <select id="select-met-year" class="form-control" aria-label="認識年份"></select>
+                    <select id="select-met-month" class="form-control" aria-label="認識月份"></select>
+                    <select id="select-met-day" class="form-control" aria-label="認識日期"></select>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="input-region">居住 / 活動地區</label>
+                  <input type="text" id="input-region" class="form-control" list="datalist-regions" placeholder="例如：台北市大安區、竹北">
+                </div>
+                <div class="form-group">
+                  <label for="input-job-title">職業 / 職稱</label>
+                  <input type="text" id="input-job-title" class="form-control" placeholder="例如：資深產品經理">
+                </div>
+
+                <div class="form-group span-2">
+                  <label for="input-company">公司（支援既有公司自動完成）</label>
+                  <input type="text" id="input-company" class="form-control" list="datalist-companies" placeholder="輸入或選擇公司名稱">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 重要日期與第一印象 -->
+          <div class="dossier-card">
+            <div class="dossier-card-head">
+              <span class="layer-pill layer-pill-amber">重要日期</span>
+              <h2>生日、自訂紀念日與特徵</h2>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group span-2">
+                <label>生日（年份可選填，年 / 月 / 日皆可個別取消清除）</label>
+                <div class="ymd-select-row">
+                  <select id="select-bday-year" class="form-control" aria-label="生日年份"></select>
+                  <select id="select-bday-month" class="form-control" aria-label="生日月份"></select>
+                  <select id="select-bday-day" class="form-control" aria-label="生日日期"></select>
+                </div>
+              </div>
+
+              <div class="form-group span-2">
+                <div class="label-with-toggle">
+                  <label>自訂重要日期列表</label>
+                  <button type="button" id="btn-add-custom-date" class="btn btn-outline btn-xs">
+                    ＋ 新增重要日期
+                  </button>
+                </div>
+                <div id="custom-dates-list" class="custom-dates-list">
+                  <!-- Dynamically rendered custom dates -->
+                </div>
+              </div>
+
+              <div class="form-group span-2">
+                <label for="input-appearance-personality">外貌或性格特徵（一句話形容第一印象）</label>
+                <input type="text" id="input-appearance-personality" class="form-control" placeholder="例如：戴細框眼鏡、講話節奏快但很有禮貌、笑起來有酒窩">
+              </div>
+            </div>
+          </div>
+
+          <!-- 第二層：喜好與雷區層 -->
+          <div class="dossier-card">
+            <div class="dossier-card-head">
+              <span class="layer-pill layer-pill-teal">第二層</span>
+              <h2>喜好與雷區</h2>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="input-food-likes-dislikes">飲食偏好與禁忌（愛吃、不吃/過敏原、喝酒習慣）</label>
+                <textarea id="input-food-likes-dislikes" class="form-control" rows="3" placeholder="例如：愛吃生魚片、不吃牛、對甲殼類過敏、只喝威士忌不喝啤酒"></textarea>
+              </div>
+              <div class="form-group">
+                <label for="input-interests">興趣與休閒</label>
+                <textarea id="input-interests" class="form-control" rows="3" placeholder="例如：匹克球、手沖咖啡、週末露營、看 F1 賽車"></textarea>
+              </div>
+              <div class="form-group">
+                <label for="input-favorite-things-and-gifts">喜歡的事物（偏好顏色、風格與送禮線索）</label>
+                <textarea id="input-favorite-things-and-gifts" class="form-control" rows="3" placeholder="例如：偏好大地色系與極簡無印風、喜歡質感香氛蠟燭、收集鋼筆"></textarea>
+              </div>
+              <div class="form-group">
+                <label for="input-social-taboos">社交地雷（避談話題、忌諱行為）</label>
+                <textarea id="input-social-taboos" class="form-control" rows="3" placeholder="例如：討厭被問薪水或催婚、不喜歡臨時改約"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- 第三層：深度動態與紀錄層 -->
+          <div class="dossier-card">
+            <div class="dossier-card-head">
+              <span class="layer-pill layer-pill-purple">第三層</span>
+              <h2>深度動態與關聯脈絡</h2>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="input-family-relations">家庭與重要關係（婚姻、小孩及年齡、寵物、家人）</label>
+                <textarea id="input-family-relations" class="form-control" rows="3" placeholder="例如：已婚、有一個 4 歲兒子小樂、養一隻柴犬叫麻糬"></textarea>
+              </div>
+              <div class="form-group">
+                <label for="input-recent-goals-and-worries">近期目標與煩惱</label>
+                <textarea id="input-recent-goals-and-worries" class="form-control" rows="3" placeholder="例如：Q4 準備帶團隊轉型、最近在看竹北三房物件"></textarea>
+              </div>
+
+              <!-- 關聯關係（由人物關係圖管理，此處僅做快捷總覽與跳轉） -->
+              <div class="form-group span-2">
+                <div class="label-with-toggle">
+                  <label>已建立的人物關係連線（由「人物關係圖」管理）</label>
+                  <button type="button" id="btn-person-open-graph" class="btn btn-outline btn-xs">
+                    🕸️ 在關係圖中檢視 / 編輯連線
+                  </button>
+                </div>
+                <div id="person-linked-edges-summary" class="linked-edges-summary">
+                  <!-- Dynamically rendered -->
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 互動紀錄區（Log） & 其他情報區 -->
+          <div class="records-split-grid">
+            <!-- 互動紀錄區 -->
+            <div class="dossier-card">
+              <div class="dossier-card-head">
+                <span class="layer-pill layer-pill-blue">Log</span>
+                <h2>互動紀錄區</h2>
+              </div>
+
+              <div class="record-composer">
+                <div class="record-composer-row">
+                  <input type="date" id="input-interaction-date" class="form-control date-input-sm" aria-label="互動日期">
+                  <input type="text" id="input-interaction-content" class="form-control" placeholder="輸入日期 + 一句話事件（例如：一起吃拉麵聊轉職）">
+                  <button type="button" id="btn-add-interaction" class="btn btn-primary btn-sm">新增</button>
+                </div>
+              </div>
+
+              <div id="interaction-records-list" class="records-list">
+                <!-- Dynamically rendered -->
+              </div>
+            </div>
+
+            <!-- 其他情報區（彈性筆記區） -->
+            <div class="dossier-card">
+              <div class="dossier-card-head">
+                <span class="layer-pill layer-pill-emerald">Intel</span>
+                <h2>其他情報區（彈性筆記）</h2>
+              </div>
+
+              <div class="record-composer">
+                <div class="intel-date-toggle-row">
+                  <label class="checkbox-inline">
+                    <input type="checkbox" id="checkbox-intel-has-date">
+                    <span>是否附加日期</span>
+                  </label>
+                  <div id="intel-date-wrapper" class="hidden">
+                    <input type="date" id="input-intel-date" class="form-control date-input-sm" aria-label="情報日期">
+                  </div>
+                </div>
+                <div class="record-composer-col">
+                  <textarea id="input-intel-content" class="form-control" rows="2" placeholder="輸入補充情報、對話洞察或 LINE 對話分析匯入的重點..."></textarea>
+                  <button type="button" id="btn-add-intel" class="btn btn-primary btn-sm">新增情報</button>
+                </div>
+              </div>
+
+              <div id="intel-records-list" class="records-list">
+                <!-- Dynamically rendered -->
+              </div>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- ==================== VIEW 3: 視覺化人物關係圖 ==================== -->
+      <section id="view-graph" class="view-section">
+        <div class="graph-toolbar">
+          <div class="graph-toolbar-group">
+            <label for="graph-cluster-select" class="toolbar-label">分群檢視：</label>
+            <select id="graph-cluster-select" class="select-control select-sm">
+              <option value="none">不分群（自由網路）</option>
+              <option value="company">按公司分群</option>
+              <option value="region">按地區分群</option>
+              <option value="closeness">按親近程度分群</option>
+              <option value="custom:all">套用所有自訂分群</option>
+            </select>
+            <button type="button" id="btn-open-custom-cluster" class="btn btn-outline btn-sm">
+              🎨 自訂分群條件
+            </button>
+          </div>
+
+          <div class="graph-toolbar-group">
+            <button type="button" id="btn-open-add-edge" class="btn btn-primary btn-sm">
+              🔗 新增關係連線
+            </button>
+            <button type="button" id="btn-graph-relayout" class="btn btn-outline btn-sm">
+              ✨ 重新排版
+            </button>
+            <div class="zoom-btn-group">
+              <button type="button" id="btn-graph-zoom-out" class="btn btn-ghost btn-sm" title="縮小">－</button>
+              <button type="button" id="btn-graph-fit" class="btn btn-ghost btn-sm" title="置中適應畫面">⊡</button>
+              <button type="button" id="btn-graph-zoom-in" class="btn btn-ghost btn-sm" title="放大">＋</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="graph-stage-wrap">
+          <div id="cy-container" class="cy-container"></div>
+
+          <div id="graph-empty-state" class="graph-empty-overlay hidden">
+            <p>尚無人物節點可顯示，請先於「人物清單」新增人物。</p>
+          </div>
+
+          <div class="graph-hint-chip">
+            提示：可雙指縮放、拖曳節點位置；點擊「人物」查看摘要卡，點擊「連線標籤」可直接修改或刪除關係。
+          </div>
+
+          <!-- 點擊節點彈出的人物摘要卡 -->
+          <aside id="graph-node-card" class="graph-node-card hidden" aria-label="人物摘要卡">
+            <button type="button" id="btn-node-card-close" class="node-card-close" aria-label="關閉摘要卡">✕</button>
+            <div class="node-card-head">
+              <div id="graph-node-avatar" class="node-card-avatar"></div>
+              <div class="node-card-title-wrap">
+                <h3 id="graph-node-name"></h3>
+                <p id="graph-node-nickname" class="node-card-nickname"></p>
+                <div class="node-card-badges">
+                  <span id="graph-node-closeness" class="badge-closeness"></span>
+                  <span id="graph-node-unfamiliar" class="badge-unfamiliar hidden">⚠ 不熟</span>
+                </div>
+              </div>
+            </div>
+
+            <div id="graph-node-meta" class="node-card-meta"></div>
+
+            <div class="node-card-snippets">
+              <div class="snippet-row">
+                <span class="snippet-label">喜好：</span>
+                <span id="graph-node-tastes" class="snippet-val"></span>
+              </div>
+              <div class="snippet-row">
+                <span class="snippet-label">雷區：</span>
+                <span id="graph-node-taboos" class="snippet-val"></span>
+              </div>
+            </div>
+
+            <div class="node-card-edges-wrap">
+              <div class="snippet-label">目前關係連線</div>
+              <div id="graph-node-edges-list" class="node-card-edges-list"></div>
+            </div>
+
+            <div class="node-card-actions">
+              <button type="button" id="btn-node-open-profile" class="btn btn-primary btn-sm">查看完整檔案</button>
+              <button type="button" id="btn-node-add-edge" class="btn btn-outline btn-sm">＋ 新增連線</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 4: 設定與備份頁面 ==================== -->
+      <section id="view-settings" class="view-section">
+        <div id="settings-setup-banner" class="setup-banner hidden">
+          <div class="setup-banner-icon">🔗</div>
+          <div>
+            <h3>尚未設定 Google Apps Script 雲端資料庫網址</h3>
+            <p>為了確保安全性，系統未寫死任何後端網址。請將您部署好的 GAS Web App URL 貼入下方欄位並儲存，即可開始同步「01_人物檔案」、「02_人物關係連線」與「03_互動與情報紀錄」。</p>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <!-- GAS Web App URL 設定 -->
+          <div class="dossier-card">
+            <div class="dossier-card-head">
+              <span class="layer-pill layer-pill-blue">雲端連線</span>
+              <h2>Google Apps Script Web App 設定</h2>
+            </div>
+
+            <div class="form-group">
+              <label for="input-gas-url">GAS Web App URL（儲存於瀏覽器 localStorage）</label>
+              <input
+                type="url"
+                id="input-gas-url"
+                class="form-control"
+                placeholder="https://script.google.com/macros/s/.../exec"
+                autocomplete="off"
+              >
+              <small class="form-hint">請確認您的 Apps Script 部署權限設為「所有人」，且網址結尾為 <code>/exec</code>。</small>
+            </div>
+
+            <div class="btn-row">
+              <button type="button" id="btn-save-gas-url" class="btn btn-primary">儲存並測試連線</button>
+              <button type="button" id="btn-clear-gas-url" class="btn btn-ghost">清除網址</button>
+            </div>
+
+            <div id="gas-connection-status" class="status-callout hidden"></div>
+          </div>
+
+          <!-- LINE 對話分析 App 跳轉設定 -->
+          <div class="dossier-card">
+            <div class="dossier-card-head">
+              <span class="layer-pill layer-pill-emerald">跨 App 整合</span>
+              <h2>LINE 對話分析助手網址（選填）</h2>
+            </div>
+
+            <div class="form-group">
+              <label for="input-line-app-url">LINE 對話分析 App URL</label>
+              <input
+                type="url"
+                id="input-line-app-url"
+                class="form-control"
+                placeholder="https://your-username.github.io/line-analyzer/"
+                autocomplete="off"
+              >
+              <small class="form-hint">設定後，在人物檔案點擊「💬 分析與此人的 LINE 對話」會自動複製完整 JSON 到剪貼簿，並直接開啟該網址透過 URL Hash 帶入資料。</small>
+            </div>
+
+            <div class="btn-row">
+              <button type="button" id="btn-save-line-app-url" class="btn btn-outline">儲存跳轉網址</button>
+            </div>
+          </div>
+
+          <!-- 同步狀態與快取資訊 -->
+          <div class="dossier-card">
+            <div class="dossier-card-head">
+              <span class="layer-pill">本地快取</span>
+              <h2>資料同步狀態</h2>
+            </div>
+
+            <div class="stats-mini-grid">
+              <div class="stat-box">
+                <span class="stat-num" id="settings-count-persons">0</span>
+                <span class="stat-label">人物檔案</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-num" id="settings-count-edges">0</span>
+                <span class="stat-label">關係連線</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-num" id="settings-count-records">0</span>
+                <span class="stat-label">互動與情報</span>
+              </div>
+            </div>
+
+            <p class="sync-time-note">最近雲端同步時間：<strong id="settings-last-sync">尚未同步</strong></p>
+
+            <div class="btn-row">
+              <button type="button" id="btn-settings-sync-now" class="btn btn-primary">🔄 立即從雲端同步</button>
+            </div>
+          </div>
+
+          <!-- 完整 JSON 備份與匯入 -->
+          <div class="dossier-card">
+            <div class="dossier-card-head">
+              <span class="layer-pill layer-pill-amber">資料備份</span>
+              <h2>匯出與匯入完整 JSON</h2>
+            </div>
+
+            <p class="form-hint">備份檔案包含所有人物檔案、關係連線、互動與情報紀錄、自訂常用篩選/關鍵字及自訂分群規則。</p>
+
+            <div class="backup-actions-col">
+              <button type="button" id="btn-export-json" class="btn btn-outline">
+                ⬇️ 匯出完整 JSON 備份
+              </button>
+
+              <div class="import-box">
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="checkbox-import-push-gas" checked>
+                  <span>匯入後同步上傳至已設定的 GAS 雲端試算表</span>
+                </label>
+                <input type="file" id="input-import-json" accept=".json,application/json" class="hidden">
+                <button type="button" id="btn-trigger-import" class="btn btn-primary">
+                  ⬆️ 匯入 JSON 備份檔
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-bottom-nav" aria-label="行動版導覽">
+      <button type="button" class="mobile-nav-btn is-active" data-nav="home">
+        <span>👥</span>
+        <small>人物清單</small>
+      </button>
+      <button type="button" class="mobile-nav-btn" data-nav="graph">
+        <span>🕸️</span>
+        <small>關係圖</small>
+      </button>
+      <button type="button" class="mobile-nav-btn" data-nav="settings">
+        <span>⚙️</span>
+        <small>設定備份</small>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Shared Datalists -->
+  <datalist id="datalist-companies"></datalist>
+  <datalist id="datalist-regions"></datalist>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Modal: 新增常用篩選 / 常用關鍵字 -->
+  <div id="modal-add-chip" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-add-chip-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-add-chip-title">新增常用條件</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-add-chip" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="track-switch-tabs">
+          <button type="button" id="tab-track-filter" class="track-tab is-filter is-active">
+            🔵 【常用篩選】特定欄位條件
+          </button>
+          <button type="button" id="tab-track-keyword" class="track-tab is-keyword">
+            🟠 【常用關鍵字】全檔案搜尋
+          </button>
+        </div>
+
+        <!-- 軌道 A: 常用篩選 -->
+        <div id="panel-track-filter" class="track-panel">
+          <div class="form-group">
+            <label for="chip-filter-field">篩選欄位</label>
+            <select id="chip-filter-field" class="form-control">
+              <option value="company">公司 (company)</option>
+              <option value="closeness">親近程度 (closeness)</option>
+              <option value="isUnfamiliar">是否不熟 (isUnfamiliar)</option>
+              <option value="region">居住 / 活動地區 (region)</option>
+              <option value="jobTitle">職業 / 職稱 (jobTitle)</option>
+              <option value="metOccasion">認識場合 (metOccasion)</option>
+              <option value="foodLikesDislikes">飲食偏好與禁忌</option>
+              <option value="interests">興趣與休閒</option>
+              <option value="favoriteThingsAndGifts">喜歡的事物</option>
+              <option value="socialTaboos">社交地雷</option>
+              <option value="recentGoalsAndWorries">近期目標與煩惱</option>
+            </select>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="chip-filter-operator">比對方式</label>
+              <select id="chip-filter-operator" class="form-control">
+                <option value="equals">等於 (=)</option>
+                <option value="contains">包含</option>
+                <option value="notContains">不包含</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="chip-filter-value">篩選值</label>
+              <input type="text" id="chip-filter-value" class="form-control" placeholder="例如：XX科技、不熟、不吃牛">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="chip-filter-label">標籤顯示名稱（選填，留空將自動產生）</label>
+            <input type="text" id="chip-filter-label" class="form-control" placeholder="例如：公司 = XX科技">
+          </div>
+        </div>
+
+        <!-- 軌道 B: 常用關鍵字 -->
+        <div id="panel-track-keyword" class="track-panel hidden">
+          <div class="form-group">
+            <label for="chip-keyword-value">搜尋關鍵字（將比對人物所有欄位與互動/情報紀錄）</label>
+            <input type="text" id="chip-keyword-value" class="form-control" placeholder="例如：匹克球、咖啡、轉職">
+          </div>
+          <div class="form-group">
+            <label for="chip-keyword-label">標籤顯示名稱（選填）</label>
+            <input type="text" id="chip-keyword-label" class="form-control" placeholder="留空則直接顯示關鍵字">
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-add-chip">取消</button>
+        <button type="button" id="btn-save-chip" class="btn btn-primary">儲存條件</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: 管理常用篩選與關鍵字 -->
+  <div id="modal-manage-chips" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-manage-chips-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-manage-chips-title">管理常用篩選與關鍵字</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-manage-chips" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="manage-chips-list" class="manage-list"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-primary" data-close-modal="modal-manage-chips">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: 頭像裁切器 -->
+  <div id="modal-avatar-crop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-avatar-crop-title">
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <h3 id="modal-avatar-crop-title">調整與裁切頭像</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-avatar-crop" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body cropper-body">
+        <p class="form-hint">拖曳圖片調整位置，使用滑桿縮放範圍：</p>
+        <div class="crop-canvas-wrap">
+          <canvas id="avatar-crop-canvas" width="240" height="240"></canvas>
+        </div>
+        <div class="crop-zoom-row">
+          <span>縮放</span>
+          <input type="range" id="avatar-crop-zoom" min="0.5" max="3" step="0.05" value="1">
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-avatar-crop">取消</button>
+        <button type="button" id="btn-avatar-crop-confirm" class="btn btn-primary">套用頭像</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: 新增 / 編輯關係連線 -->
+  <div id="modal-edge" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edge-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="edge-modal-title">新增人物關係連線</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-edge" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="edge-source-select">人物 A</label>
+            <select id="edge-source-select" class="form-control"></select>
+          </div>
+          <div class="form-group">
+            <label for="edge-target-select">人物 B</label>
+            <select id="edge-target-select" class="form-control"></select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>快速選擇常見關係</label>
+          <div id="edge-preset-buttons" class="preset-pill-grid">
+            <button type="button" class="preset-pill" data-rel="父子">父子</button>
+            <button type="button" class="preset-pill" data-rel="母女">母女</button>
+            <button type="button" class="preset-pill" data-rel="夫妻">夫妻</button>
+            <button type="button" class="preset-pill" data-rel="情侶">情侶</button>
+            <button type="button" class="preset-pill" data-rel="兄弟">兄弟</button>
+            <button type="button" class="preset-pill" data-rel="姊妹">姊妹</button>
+            <button type="button" class="preset-pill" data-rel="同事">同事</button>
+            <button type="button" class="preset-pill" data-rel="朋友">朋友</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="edge-label-input">自訂關係名稱（點選上方預設或直接輸入任意關係）</label>
+          <input type="text" id="edge-label-input" class="form-control" placeholder="例如：前同事、學長學弟、合夥人、鄰居...">
+        </div>
+      </div>
+      <div class="modal-foot modal-foot-between">
+        <button type="button" id="btn-delete-edge" class="btn btn-danger-outline hidden">刪除此連線</button>
+        <div class="btn-row">
+          <button type="button" class="btn btn-ghost" data-close-modal="modal-edge">取消</button>
+          <button type="button" id="btn-save-edge" class="btn btn-primary">儲存連線</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: 自訂關係圖分群條件 -->
+  <div id="modal-custom-cluster" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-custom-cluster-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-custom-cluster-title">自訂關係圖分群條件</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-custom-cluster" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="cluster-name-input">群組名稱</label>
+            <input type="text" id="cluster-name-input" class="form-control" placeholder="例如：匹克球球友圈">
+          </div>
+          <div class="form-group">
+            <label>群組色塊顏色</label>
+            <div id="cluster-color-palette" class="color-swatch-row">
+              <button type="button" class="color-swatch is-active" data-color="#2563eb" style="background:#2563eb" aria-label="藍色"></button>
+              <button type="button" class="color-swatch" data-color="#059669" style="background:#059669" aria-label="綠色"></button>
+              <button type="button" class="color-swatch" data-color="#d97706" style="background:#d97706" aria-label="琥珀色"></button>
+              <button type="button" class="color-swatch" data-color="#7c3aed" style="background:#7c3aed" aria-label="紫色"></button>
+              <button type="button" class="color-swatch" data-color="#db2777" style="background:#db2777" aria-label="桃紅色"></button>
+              <button type="button" class="color-swatch" data-color="#0891b2" style="background:#0891b2" aria-label="青色"></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label for="cluster-field-select">分群依據欄位</label>
+            <select id="cluster-field-select" class="form-control">
+              <option value="_any">全檔案關鍵字</option>
+              <option value="interests">興趣與休閒</option>
+              <option value="company">公司</option>
+              <option value="region">居住 / 活動地區</option>
+              <option value="metOccasion">認識場合</option>
+              <option value="closeness">親近程度</option>
+              <option value="foodLikesDislikes">飲食偏好與禁忌</option>
+              <option value="favoriteThingsAndGifts">喜歡的事物</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="cluster-operator-select">比對方式</label>
+            <select id="cluster-operator-select" class="form-control">
+              <option value="contains">包含</option>
+              <option value="equals">完全等於</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="cluster-value-input">條件關鍵字</label>
+            <input type="text" id="cluster-value-input" class="form-control" placeholder="例如：匹克球">
+          </div>
+        </div>
+
+        <div class="btn-row" style="margin-bottom: 1rem;">
+          <button type="button" id="btn-save-custom-cluster" class="btn btn-primary btn-sm">＋ 新增自訂分群</button>
+        </div>
+
+        <div class="divider"></div>
+        <h4 class="sub-heading">已建立的自訂分群</h4>
+        <div id="custom-clusters-list" class="manage-list"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-primary" data-close-modal="modal-custom-cluster">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: LINE 對話分析交接確認 -->
+  <div id="modal-line-handoff" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-line-handoff-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-line-handoff-title">💬 已複製人物完整情報 JSON</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-line-handoff" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="form-hint">
+          已將此人物的完整檔案與紀錄複製到系統剪貼簿。由於尚未在設定頁填入「LINE 對話分析 App URL」，您可直接前往該 App 貼上此 JSON，或在設定頁填入網址以啟用一鍵自動開頁帶入。
+        </p>
+        <textarea id="line-handoff-preview" class="form-control code-textarea" rows="8" readonly></textarea>
+      </div>
+      <div class="modal-foot modal-foot-between">
+        <button type="button" id="btn-line-handoff-goto-settings" class="btn btn-outline">前往設定跳轉網址</button>
+        <div class="btn-row">
+          <button type="button" id="btn-line-handoff-copy" class="btn btn-ghost">再次複製</button>
+          <button type="button" class="btn btn-primary" data-close-modal="modal-line-handoff">完成</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+</body>
+</html>
