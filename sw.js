@@ -1,4 +1,4 @@
-const CACHE_NAME = 'personal-crm-v3';
+const CACHE_NAME = 'personal-crm-v4';
 const STATIC_ASSETS = [
   './',
   './styles.css',

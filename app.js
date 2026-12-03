@@ -1608,8 +1608,8 @@
         ${unfamiliar ? '<span class="badge-unfamiliar">⚠ 不熟</span>' : ''}
       `;
     } else {
-      banner.className = 'line-target-banner';
-      banner.textContent = '⚡ 快速分析模式（支援 LINE、IG、Messenger、WhatsApp）';
+      banner.className = 'line-target-banner hidden';
+      banner.innerHTML = '';
     }
   }
 
@@ -2911,7 +2911,6 @@
     $('btn-brand-home').addEventListener('click', () => switchView('home'));
     $('sync-status-pill').addEventListener('click', () => switchView('settings'));
     $('btn-home-sync').addEventListener('click', () => syncFromCloud(false));
-    $('btn-home-quick-line').addEventListener('click', () => openLineAnalyzer({ mode: 'quick' }));
 
     // Close modals
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {

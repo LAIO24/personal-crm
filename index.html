@@ -24,9 +24,9 @@
     <!-- Top Navigation Header -->
     <header class="top-header">
       <div class="header-inner">
-        <div class="brand" id="btn-brand-home" role="button" tabindex="0">
+        <div class="brand" id="btn-brand-home" role="button" tabindex="0" title="回到人物清單">
           <div class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+            <svg viewBox="0 0 36 36" width="26" height="26" fill="none">
               <rect width="36" height="36" rx="10" fill="url(#brandGrad)"/>
               <defs>
                 <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
@@ -39,10 +39,6 @@
               <circle cx="24.5" cy="13.5" r="3" stroke="#fbbf24" stroke-width="1.8"/>
               <path d="M21.5 24c.6-2.4 2.2-4 4.2-4 2 0 3.5 1.6 4 4" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round"/>
             </svg>
-          </div>
-          <div class="brand-text">
-            <span class="brand-title">人際關係與情報管理系統</span>
-            <span class="brand-subtitle">Personal CRM &amp; 對話分析</span>
           </div>
         </div>
 
@@ -70,8 +66,8 @@
             <span class="sync-dot"></span>
             <span id="sync-status-text">本地快取</span>
           </button>
-          <button type="button" id="btn-home-sync" class="btn btn-ghost btn-sm" title="立即從雲端同步">
-            🔄 同步
+          <button type="button" id="btn-home-sync" class="btn btn-ghost btn-xs" title="立即從雲端同步" aria-label="立即從雲端同步">
+            🔄
           </button>
         </div>
       </div>
@@ -81,17 +77,6 @@
     <main class="main-content">
       <!-- ==================== VIEW 1: 人物清單首頁 ==================== -->
       <section id="view-home" class="view-section is-active">
-        <!-- 外部快速入口 Banner -->
-        <div class="quick-line-cta-banner">
-          <div class="quick-line-cta-text">
-            <strong>💬 剛收到不知道怎麼回的訊息嗎？</strong>
-            <span>支援 LINE、IG、Messenger、WhatsApp 截圖或純文字，AI 立即分析情緒潛台詞、提供 3 種語氣回覆並自動萃取情報！</span>
-          </div>
-          <button type="button" id="btn-home-quick-line" class="btn btn-line btn-quick-line">
-            💬 快速分析對話
-          </button>
-        </div>
-
         <div class="home-toolbar">
           <div class="search-box-wrap">
             <span class="search-icon" aria-hidden="true">🔍</span>
@@ -465,9 +450,7 @@
             <button type="button" id="btn-line-back" class="btn btn-ghost btn-sm">
               ← 返回
             </button>
-            <div id="line-target-banner" class="line-target-banner">
-              ⚡ 快速分析模式（支援 LINE、IG、Messenger、WhatsApp）
-            </div>
+            <div id="line-target-banner" class="line-target-banner hidden"></div>
           </div>
           <div class="person-top-actions">
             <button type="button" id="btn-line-reset" class="btn btn-outline btn-sm">
@@ -563,7 +546,7 @@
             <!-- 模式 B 複製提示詞區 -->
             <div id="line-action-prompt" class="line-action-box hidden">
               <button type="button" id="btn-copy-ai-prompt" class="btn btn-primary btn-block">
-                📋 一鍵複製分析提示詞（含對象檔案、溝通風格與防背景誤判規則）
+                📋 一鍵複製分析提示詞
               </button>
               <div class="form-group" style="margin-top:10px;">
                 <label for="line-prompt-preview">組裝後的提示詞預覽</label>
