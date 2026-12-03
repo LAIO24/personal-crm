@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>人際關係與情報管理系統｜Personal CRM</title>
-  <meta name="description" content="整合個人人際關係情報管理（Personal CRM）與 LINE 對話 AI 視覺分析助手的單一 PWA 應用">
+  <meta name="description" content="整合個人人際關係情報管理（Personal CRM）與跨平台對話分析助手的單一 PWA 應用">
   <meta name="theme-color" content="#1e3a8a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -42,7 +42,7 @@
           </div>
           <div class="brand-text">
             <span class="brand-title">人際關係與情報管理系統</span>
-            <span class="brand-subtitle">Personal CRM &amp; LINE 對話分析</span>
+            <span class="brand-subtitle">Personal CRM &amp; 對話分析</span>
           </div>
         </div>
 
@@ -84,11 +84,11 @@
         <!-- 外部快速入口 Banner -->
         <div class="quick-line-cta-banner">
           <div class="quick-line-cta-text">
-            <strong>💬 剛收到不知道怎麼回的 LINE 訊息嗎？</strong>
-            <span>上傳對話截圖（自動壓縮、不存資料庫）或貼上文字，AI 立即分析情緒潛台詞、提供 3 種語氣回覆並自動萃取情報！</span>
+            <strong>💬 剛收到不知道怎麼回的訊息嗎？</strong>
+            <span>支援 LINE、IG、Messenger、WhatsApp 截圖或純文字，AI 立即分析情緒潛台詞、提供 3 種語氣回覆並自動萃取情報！</span>
           </div>
           <button type="button" id="btn-home-quick-line" class="btn btn-line btn-quick-line">
-            💬 快速分析 LINE 對話
+            💬 快速分析對話
           </button>
         </div>
 
@@ -142,7 +142,7 @@
           </div>
         </div>
 
-        <!-- 人物清單卡片格線 -->
+        <!-- 緊湊人物清單卡片格線 -->
         <div id="person-cards-grid" class="person-cards-grid"></div>
 
         <div id="home-empty-state" class="empty-state hidden">
@@ -161,7 +161,7 @@
               ← 返回清單
             </button>
             <div class="person-title-group">
-              <h1 id="person-view-title" class="person-view-title">新增人物檔案</h1>
+              <h1 id="person-view-title" class="person-view-title">人物檔案</h1>
               <div class="person-header-badges">
                 <span id="person-header-closeness-badge" class="badge-closeness">一般朋友</span>
                 <span id="person-header-unfamiliar-badge" class="badge-unfamiliar hidden">⚠ 不熟</span>
@@ -172,7 +172,10 @@
 
           <div class="person-top-actions">
             <button type="button" id="btn-line-analyze" class="btn btn-line btn-sm">
-              💬 分析與此人的 LINE 對話
+              💬 對話分析
+            </button>
+            <button type="button" id="btn-enter-person-edit" class="btn btn-primary btn-sm">
+              ✏️ 編輯檔案
             </button>
             <button type="button" id="btn-duplicate-person" class="btn btn-outline btn-sm">
               📋 複製此人物
@@ -180,18 +183,52 @@
             <button type="button" id="btn-delete-person" class="btn btn-danger-outline btn-sm">
               🗑️ 刪除
             </button>
-            <button type="button" id="btn-save-person" class="btn btn-primary btn-sm">
+            <button type="button" id="btn-cancel-person-edit" class="btn btn-ghost btn-sm hidden">
+              取消編輯
+            </button>
+            <button type="button" id="btn-save-person" class="btn btn-primary btn-sm hidden">
               💾 儲存檔案
             </button>
           </div>
         </div>
 
-        <form id="person-form" class="person-dossier-layout" onsubmit="return false;">
-          <!-- 第一層：基礎識別 -->
+        <!-- 檢視模式（自動隱藏所有空白欄位） -->
+        <div id="person-view-container" class="person-dossier-layout">
+          <!-- 置頂：下次見面必聊／待辦提醒（淡黃色便利貼） -->
+          <div id="person-view-reminder-box" class="sticky-reminder-banner hidden">
+            <div class="sticky-reminder-content">
+              <span class="sticky-reminder-icon">📌</span>
+              <div>
+                <div class="sticky-reminder-title">下次見面必聊／待辦提醒</div>
+                <div id="person-view-reminder-text" class="sticky-reminder-text"></div>
+              </div>
+            </div>
+            <button type="button" id="btn-clear-meetup-reminder" class="btn btn-outline btn-xs sticky-clear-btn">
+              ✓ 完成／清除
+            </button>
+          </div>
+
+          <div id="person-view-details" class="person-dossier-layout"></div>
+        </div>
+
+        <!-- 編輯模式表單 -->
+        <form id="person-form" class="person-dossier-layout hidden" onsubmit="return false;">
+          <!-- 置頂：下次見面必聊／待辦提醒輸入框 -->
+          <div class="sticky-reminder-edit-card">
+            <label for="input-next-meetup-reminder">📌 下次見面必聊／待辦提醒（置頂便利貼）</label>
+            <input
+              type="text"
+              id="input-next-meetup-reminder"
+              class="form-control sticky-reminder-input"
+              placeholder="例如：記得問上次的日本旅遊照片、帶上次說好借他的書、問候新專案進度..."
+            >
+          </div>
+
+          <!-- 第一層：基礎識別（預設展開） -->
           <div class="dossier-card">
             <div class="dossier-card-head">
               <span class="layer-pill">第一層</span>
-              <h2>基礎識別資料</h2>
+              <h2>基礎識別、重要日期與溝通風格</h2>
             </div>
 
             <div class="profile-identity-grid">
@@ -246,16 +283,15 @@
                   </div>
                 </div>
 
-                <div class="form-group">
-                  <label for="input-met-occasion">認識場合</label>
-                  <input type="text" id="input-met-occasion" class="form-control" placeholder="例如：台北匹克球社團聚會">
-                </div>
-                <div class="form-group">
-                  <label>認識時間（年 / 月 / 日 皆可單獨取消）</label>
-                  <div class="ymd-select-row">
-                    <select id="select-met-year" class="form-control" aria-label="認識年份"></select>
-                    <select id="select-met-month" class="form-control" aria-label="認識月份"></select>
-                    <select id="select-met-day" class="form-control" aria-label="認識日期"></select>
+                <!-- 公司與職稱同一行並排顯示 -->
+                <div class="company-job-row span-2">
+                  <div class="form-group">
+                    <label for="input-company">公司（支援自動完成）</label>
+                    <input type="text" id="input-company" class="form-control" list="datalist-companies" placeholder="輸入或選擇公司">
+                  </div>
+                  <div class="form-group">
+                    <label for="input-job-title">職業 / 職稱</label>
+                    <input type="text" id="input-job-title" class="form-control" placeholder="例如：資深產品經理">
                   </div>
                 </div>
 
@@ -264,156 +300,165 @@
                   <input type="text" id="input-region" class="form-control" list="datalist-regions" placeholder="例如：台北市大安區、竹北">
                 </div>
                 <div class="form-group">
-                  <label for="input-job-title">職業 / 職稱</label>
-                  <input type="text" id="input-job-title" class="form-control" placeholder="例如：資深產品經理">
+                  <label for="input-met-occasion">認識場合</label>
+                  <input type="text" id="input-met-occasion" class="form-control" placeholder="例如：台北匹克球社團聚會">
                 </div>
 
                 <div class="form-group span-2">
-                  <label for="input-company">公司（支援既有公司自動完成）</label>
-                  <input type="text" id="input-company" class="form-control" list="datalist-companies" placeholder="輸入或選擇公司名稱">
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 重要日期與第一印象 -->
-          <div class="dossier-card">
-            <div class="dossier-card-head">
-              <span class="layer-pill layer-pill-amber">重要日期</span>
-              <h2>生日、自訂紀念日與特徵</h2>
-            </div>
-
-            <div class="form-grid-2">
-              <div class="form-group span-2">
-                <label>生日（年份可選填，年 / 月 / 日皆可個別取消清除）</label>
-                <div class="ymd-select-row">
-                  <select id="select-bday-year" class="form-control" aria-label="生日年份"></select>
-                  <select id="select-bday-month" class="form-control" aria-label="生日月份"></select>
-                  <select id="select-bday-day" class="form-control" aria-label="生日日期"></select>
-                </div>
-              </div>
-
-              <div class="form-group span-2">
-                <div class="label-with-toggle">
-                  <label>自訂重要日期列表</label>
-                  <button type="button" id="btn-add-custom-date" class="btn btn-outline btn-xs">
-                    ＋ 新增重要日期
-                  </button>
-                </div>
-                <div id="custom-dates-list" class="custom-dates-list"></div>
-              </div>
-
-              <div class="form-group span-2">
-                <label for="input-appearance-personality">外貌或性格特徵（一句話形容第一印象）</label>
-                <input type="text" id="input-appearance-personality" class="form-control" placeholder="例如：戴細框眼鏡、講話節奏快但很有禮貌、笑起來有酒窩">
-              </div>
-            </div>
-          </div>
-
-          <!-- 第二層：喜好與雷區層 -->
-          <div class="dossier-card">
-            <div class="dossier-card-head">
-              <span class="layer-pill layer-pill-teal">第二層</span>
-              <h2>喜好與雷區</h2>
-            </div>
-
-            <div class="form-grid-2">
-              <div class="form-group">
-                <label for="input-food-likes-dislikes">飲食偏好與禁忌（愛吃、不吃/過敏原、喝酒習慣）</label>
-                <textarea id="input-food-likes-dislikes" class="form-control" rows="3" placeholder="例如：愛吃生魚片、不吃牛、對甲殼類過敏、只喝威士忌不喝啤酒"></textarea>
-              </div>
-              <div class="form-group">
-                <label for="input-interests">興趣與休閒</label>
-                <textarea id="input-interests" class="form-control" rows="3" placeholder="例如：匹克球、手沖咖啡、週末露營、看 F1 賽車"></textarea>
-              </div>
-              <div class="form-group">
-                <label for="input-favorite-things-and-gifts">喜歡的事物（偏好顏色、風格與送禮線索）</label>
-                <textarea id="input-favorite-things-and-gifts" class="form-control" rows="3" placeholder="例如：偏好大地色系與極簡無印風、喜歡質感香氛蠟燭、收集鋼筆"></textarea>
-              </div>
-              <div class="form-group">
-                <label for="input-social-taboos">社交地雷（避談話題、忌諱行為）</label>
-                <textarea id="input-social-taboos" class="form-control" rows="3" placeholder="例如：討厭被問薪水或催婚、不喜歡臨時改約"></textarea>
-              </div>
-            </div>
-          </div>
-
-          <!-- 第三層：深度動態與紀錄層 -->
-          <div class="dossier-card">
-            <div class="dossier-card-head">
-              <span class="layer-pill layer-pill-purple">第三層</span>
-              <h2>深度動態與關聯脈絡</h2>
-            </div>
-
-            <div class="form-grid-2">
-              <div class="form-group">
-                <label for="input-family-relations">家庭與重要關係（婚姻、小孩及年齡、寵物、家人）</label>
-                <textarea id="input-family-relations" class="form-control" rows="3" placeholder="例如：已婚、有一個 4 歲兒子小樂、養一隻柴犬叫麻糬"></textarea>
-              </div>
-              <div class="form-group">
-                <label for="input-recent-goals-and-worries">近期目標與煩惱</label>
-                <textarea id="input-recent-goals-and-worries" class="form-control" rows="3" placeholder="例如：Q4 準備帶團隊轉型、最近在看竹北三房物件"></textarea>
-              </div>
-
-              <div class="form-group span-2">
-                <div class="label-with-toggle">
-                  <label>已建立的人物關係連線（由「人物關係圖」管理）</label>
-                  <button type="button" id="btn-person-open-graph" class="btn btn-outline btn-xs">
-                    🕸️ 在關係圖中檢視 / 編輯連線
-                  </button>
-                </div>
-                <div id="person-linked-edges-summary" class="linked-edges-summary"></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 互動紀錄區 & 其他情報區 -->
-          <div class="records-split-grid">
-            <div class="dossier-card">
-              <div class="dossier-card-head">
-                <span class="layer-pill layer-pill-blue">Log</span>
-                <h2>互動紀錄區</h2>
-              </div>
-
-              <div class="record-composer">
-                <div class="record-composer-row">
-                  <input type="date" id="input-interaction-date" class="form-control date-input-sm" aria-label="互動日期">
-                  <input type="text" id="input-interaction-content" class="form-control" placeholder="輸入日期 + 一句話事件（例如：一起吃拉麵聊轉職）">
-                  <button type="button" id="btn-add-interaction" class="btn btn-primary btn-sm">新增</button>
-                </div>
-              </div>
-
-              <div id="interaction-records-list" class="records-list"></div>
-            </div>
-
-            <div class="dossier-card">
-              <div class="dossier-card-head">
-                <span class="layer-pill layer-pill-emerald">Intel</span>
-                <h2>其他情報區（彈性筆記）</h2>
-              </div>
-
-              <div class="record-composer">
-                <div class="intel-date-toggle-row">
-                  <label class="checkbox-inline">
-                    <input type="checkbox" id="checkbox-intel-has-date">
-                    <span>是否附加日期</span>
-                  </label>
-                  <div id="intel-date-wrapper" class="hidden">
-                    <input type="date" id="input-intel-date" class="form-control date-input-sm" aria-label="情報日期">
+                  <label>認識時間（年 / 月 / 日 皆可單獨取消）</label>
+                  <div class="ymd-select-row">
+                    <select id="select-met-year" class="form-control" aria-label="認識年份"></select>
+                    <select id="select-met-month" class="form-control" aria-label="認識月份"></select>
+                    <select id="select-met-day" class="form-control" aria-label="認識日期"></select>
                   </div>
                 </div>
-                <div class="record-composer-col">
-                  <textarea id="input-intel-content" class="form-control" rows="2" placeholder="輸入補充情報、對話洞察或從 LINE 分析自動儲存的重點..."></textarea>
-                  <button type="button" id="btn-add-intel" class="btn btn-primary btn-sm">新增情報</button>
+
+                <div class="form-group span-2">
+                  <label>生日（年份可選填，年 / 月 / 日皆可個別取消清除）</label>
+                  <div class="ymd-select-row">
+                    <select id="select-bday-year" class="form-control" aria-label="生日年份"></select>
+                    <select id="select-bday-month" class="form-control" aria-label="生日月份"></select>
+                    <select id="select-bday-day" class="form-control" aria-label="生日日期"></select>
+                  </div>
+                </div>
+
+                <div class="form-group span-2">
+                  <div class="label-with-toggle">
+                    <label>自訂重要日期列表</label>
+                    <button type="button" id="btn-add-custom-date" class="btn btn-outline btn-xs">
+                      ＋ 新增重要日期
+                    </button>
+                  </div>
+                  <div id="custom-dates-list" class="custom-dates-list"></div>
+                </div>
+
+                <div class="form-group span-2">
+                  <label for="input-appearance-personality">外貌或性格特徵（一句話形容第一印象）</label>
+                  <input type="text" id="input-appearance-personality" class="form-control" placeholder="例如：戴細框眼鏡、講話節奏快但很有禮貌、笑起來有酒窩">
+                </div>
+
+                <div class="form-group span-2">
+                  <label for="input-communication-style">溝通風格與偏好（說話與回訊息習慣）</label>
+                  <input type="text" id="input-communication-style" class="form-control" placeholder="例如：長話短說、吃軟不吃硬、愛開玩笑、重視禮貌、不喜歡語音訊息">
                 </div>
               </div>
-
-              <div id="intel-records-list" class="records-list"></div>
             </div>
           </div>
+
+          <!-- 第二層：喜好與雷區（可折疊手風琴） -->
+          <details id="accordion-layer-2" class="dossier-card dossier-accordion">
+            <summary class="dossier-accordion-summary">
+              <div class="accordion-title-left">
+                <span class="layer-pill layer-pill-teal">第二層</span>
+                <h2>喜好與雷區</h2>
+                <span id="accordion-layer-2-badge" class="accordion-count-badge">未填寫</span>
+              </div>
+              <span class="accordion-chevron" aria-hidden="true">▾</span>
+            </summary>
+            <div class="dossier-accordion-body">
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="input-food-likes-dislikes">飲食偏好與禁忌（愛吃、不吃/過敏原、喝酒習慣）</label>
+                  <textarea id="input-food-likes-dislikes" class="form-control" rows="2" placeholder="例如：愛吃生魚片、不吃牛、對甲殼類過敏"></textarea>
+                </div>
+                <div class="form-group">
+                  <label for="input-interests">興趣與休閒</label>
+                  <textarea id="input-interests" class="form-control" rows="2" placeholder="例如：匹克球、手沖咖啡、週末露營"></textarea>
+                </div>
+                <div class="form-group">
+                  <label for="input-favorite-things-and-gifts">喜歡的事物（偏好顏色、風格與送禮線索）</label>
+                  <textarea id="input-favorite-things-and-gifts" class="form-control" rows="2" placeholder="例如：偏好大地色系與極簡風、喜歡質感香氛蠟燭"></textarea>
+                </div>
+                <div class="form-group">
+                  <label for="input-social-taboos">社交地雷（避談話題、忌諱行為）</label>
+                  <textarea id="input-social-taboos" class="form-control" rows="2" placeholder="例如：討厭被問薪水或催婚、不喜歡臨時改約"></textarea>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <!-- 第三層：深度動態與關聯脈絡（可折疊手風琴） -->
+          <details id="accordion-layer-3" class="dossier-card dossier-accordion">
+            <summary class="dossier-accordion-summary">
+              <div class="accordion-title-left">
+                <span class="layer-pill layer-pill-purple">第三層</span>
+                <h2>深度動態與關聯脈絡</h2>
+                <span id="accordion-layer-3-badge" class="accordion-count-badge">未填寫</span>
+              </div>
+              <span class="accordion-chevron" aria-hidden="true">▾</span>
+            </summary>
+            <div class="dossier-accordion-body">
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="input-family-relations">家庭與重要關係（婚姻、小孩及年齡、寵物、家人）</label>
+                  <textarea id="input-family-relations" class="form-control" rows="2" placeholder="例如：已婚、有一個 4 歲兒子小樂、養一隻柴犬叫麻糬"></textarea>
+                </div>
+                <div class="form-group">
+                  <label for="input-recent-goals-and-worries">近期目標與煩惱</label>
+                  <textarea id="input-recent-goals-and-worries" class="form-control" rows="2" placeholder="例如：Q4 準備帶團隊轉型、最近在看竹北三房物件"></textarea>
+                </div>
+
+                <div class="form-group span-2">
+                  <div class="label-with-toggle">
+                    <label>已建立的人物關係連線（由「人物關係圖」管理）</label>
+                    <button type="button" id="btn-person-open-graph" class="btn btn-outline btn-xs">
+                      🕸️ 在關係圖中檢視 / 編輯連線
+                    </button>
+                  </div>
+                  <div id="person-linked-edges-summary" class="linked-edges-summary"></div>
+                </div>
+              </div>
+            </div>
+          </details>
         </form>
+
+        <!-- 互動紀錄區 & 其他情報區（檢視與編輯模式皆可直接管理） -->
+        <div id="person-records-section" class="records-split-grid" style="margin-top:16px;">
+          <div class="dossier-card">
+            <div class="dossier-card-head">
+              <span class="layer-pill layer-pill-blue">Log</span>
+              <h2>互動紀錄區</h2>
+            </div>
+
+            <div class="record-composer">
+              <div class="record-composer-row">
+                <input type="date" id="input-interaction-date" class="form-control date-input-sm" aria-label="互動日期">
+                <input type="text" id="input-interaction-content" class="form-control" placeholder="輸入日期 + 一句話事件（例如：一起吃拉麵聊轉職）">
+                <button type="button" id="btn-add-interaction" class="btn btn-primary btn-sm">新增</button>
+              </div>
+            </div>
+
+            <div id="interaction-records-list" class="records-list"></div>
+          </div>
+
+          <div class="dossier-card">
+            <div class="dossier-card-head">
+              <span class="layer-pill layer-pill-emerald">Intel</span>
+              <h2>其他情報區（彈性筆記）</h2>
+            </div>
+
+            <div class="record-composer">
+              <div class="intel-date-toggle-row">
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="checkbox-intel-has-date">
+                  <span>是否附加日期</span>
+                </label>
+                <div id="intel-date-wrapper" class="hidden">
+                  <input type="date" id="input-intel-date" class="form-control date-input-sm" aria-label="情報日期">
+                </div>
+              </div>
+              <div class="record-composer-col">
+                <textarea id="input-intel-content" class="form-control" rows="2" placeholder="輸入補充情報、對話洞察或從對話分析自動儲存的重點..."></textarea>
+                <button type="button" id="btn-add-intel" class="btn btn-primary btn-sm">新增情報</button>
+              </div>
+            </div>
+
+            <div id="intel-records-list" class="records-list"></div>
+          </div>
+        </div>
       </section>
 
-      <!-- ==================== VIEW 3: LINE 對話分析助手 ==================== -->
+      <!-- ==================== VIEW 3: 通用對話分析助手 ==================== -->
       <section id="view-line" class="view-section">
         <div class="person-top-bar">
           <div class="person-top-left">
@@ -421,12 +466,12 @@
               ← 返回
             </button>
             <div id="line-target-banner" class="line-target-banner">
-              ⚡ 快速分析模式（分析後選擇歸類對象或建立新人物）
+              ⚡ 快速分析模式（支援 LINE、IG、Messenger、WhatsApp）
             </div>
           </div>
           <div class="person-top-actions">
             <button type="button" id="btn-line-reset" class="btn btn-outline btn-sm">
-              🧹 清空本次截圖與結果
+              🧹 清空本次內容與結果
             </button>
           </div>
         </div>
@@ -448,27 +493,52 @@
         </div>
 
         <div class="line-workspace-grid">
-          <!-- 左側 / 上方：截圖上傳（自動壓縮）與對話文字輸入 -->
+          <!-- 左側 / 上方：輸入區（模式 A 顯示截圖上傳；模式 B 完全隱藏截圖改為對象選擇區） -->
           <div class="dossier-card">
             <div class="dossier-card-head">
               <span class="layer-pill layer-pill-emerald">輸入對話</span>
-              <h2>上傳截圖或貼上 LINE 對話</h2>
+              <h2>設定分析對象與對話內容</h2>
             </div>
 
-            <!-- 多圖上傳區 -->
-            <div id="line-image-dropzone" class="line-dropzone" tabindex="0">
-              <input type="file" id="line-image-input" accept="image/*" multiple class="hidden">
-              <div class="dropzone-icon">🖼️</div>
-              <p class="dropzone-title">點擊選取、拖曳或直接按 <code>Ctrl+V</code> 貼上 LINE 對話截圖（支援多張）</p>
-              <p class="form-hint">前端自動等比例縮放至 <strong>1080px / JPEG 0.75</strong>（省 80%+ 流量），分析後立即釋放記憶體，<strong>絕不存入資料庫或 localStorage</strong>。</p>
-              <div class="btn-row" style="justify-content:center;margin-top:10px;">
-                <button type="button" id="btn-choose-line-images" class="btn btn-outline btn-sm">選取截圖檔案</button>
-                <button type="button" id="btn-clear-line-images" class="btn btn-ghost btn-xs hidden">移除全部截圖</button>
+            <!-- 模式 A 專屬：多圖上傳與自動壓縮 -->
+            <div id="line-image-upload-section">
+              <div id="line-image-dropzone" class="line-dropzone" tabindex="0">
+                <input type="file" id="line-image-input" accept="image/*" multiple class="hidden">
+                <div class="dropzone-icon">🖼️</div>
+                <p class="dropzone-title">點擊選取、拖曳或按 <code>Ctrl+V</code> 貼上對話截圖（支援 LINE / IG / Messenger / WhatsApp）</p>
+                <p class="form-hint">前端自動等比例縮放至 <strong>1080px / JPEG 0.75</strong>，分析後立即釋放記憶體，<strong>絕不存入資料庫或 localStorage</strong>。</p>
+                <div class="btn-row" style="justify-content:center;margin-top:10px;">
+                  <button type="button" id="btn-choose-line-images" class="btn btn-outline btn-sm">選取截圖檔案</button>
+                  <button type="button" id="btn-clear-line-images" class="btn btn-ghost btn-xs hidden">移除全部截圖</button>
+                </div>
               </div>
+
+              <div id="line-compression-summary" class="form-hint hidden" style="margin-top:8px;"></div>
+              <div id="line-images-preview" class="line-images-preview hidden"></div>
             </div>
 
-            <div id="line-compression-summary" class="form-hint hidden" style="margin-top:8px;"></div>
-            <div id="line-images-preview" class="line-images-preview hidden"></div>
+            <!-- 模式 B 專屬：對象選擇區（可搜尋既有聯絡人 ＋ 快速新增聯絡人 ＋ 不指定對象） -->
+            <div id="line-mode-b-target-section" class="mode-b-target-card hidden">
+              <div class="label-with-toggle" style="margin-bottom:8px;">
+                <label for="mode-b-person-select" style="font-weight:700;color:var(--primary);">👤 選擇分析對象（自動帶入完整檔案與最近 5 筆情報）</label>
+                <button type="button" id="btn-mode-b-quick-add-person" class="btn btn-outline btn-xs">
+                  ＋ 快速新增聯絡人
+                </button>
+              </div>
+              <input
+                type="search"
+                id="mode-b-person-search"
+                class="form-control"
+                placeholder="🔍 搜尋聯絡人姓名、暱稱或公司過濾選單..."
+                style="margin-bottom:8px;"
+              >
+              <select id="mode-b-person-select" class="form-control">
+                <option value="">— 不指定對象（一般分析）—</option>
+              </select>
+              <p class="form-hint" style="margin-top:6px;">
+                免 API 模式：複製下方提示詞後，直接打開 Google AI / Gemini 網頁或 App，將文字與對話截圖一併貼上即可！
+              </p>
+            </div>
 
             <div class="form-group" style="margin-top:14px;">
               <label for="line-scenario-input">目前情境 / 我想達成的目標（選填）</label>
@@ -476,8 +546,8 @@
             </div>
 
             <div class="form-group" style="margin-top:12px;">
-              <label for="line-chat-text">補充純文字對話（若無截圖可直接貼上對話紀錄）</label>
-              <textarea id="line-chat-text" class="form-control" rows="5" placeholder="例如：&#10;對方：這週好累喔，加班到剛剛&#10;我：辛苦了！要不要週末找間咖啡廳放鬆一下？&#10;對方：哈哈看狀況欸，最近事情有點多"></textarea>
+              <label for="line-chat-text">補充純文字對話（選填）</label>
+              <textarea id="line-chat-text" class="form-control" rows="4" placeholder="例如：&#10;對方：這週好累喔，加班到剛剛&#10;我：辛苦了！要不要週末找間咖啡廳放鬆一下？"></textarea>
             </div>
 
             <!-- 模式 A 執行區 -->
@@ -493,11 +563,11 @@
             <!-- 模式 B 複製提示詞區 -->
             <div id="line-action-prompt" class="line-action-box hidden">
               <button type="button" id="btn-copy-ai-prompt" class="btn btn-primary btn-block">
-                📋 一鍵複製完整分析提示詞（貼至 Google AI / Gemini 搭配截圖）
+                📋 一鍵複製分析提示詞（含對象檔案、溝通風格與防背景誤判規則）
               </button>
               <div class="form-group" style="margin-top:10px;">
                 <label for="line-prompt-preview">組裝後的提示詞預覽</label>
-                <textarea id="line-prompt-preview" class="form-control code-textarea" rows="6" readonly></textarea>
+                <textarea id="line-prompt-preview" class="form-control code-textarea" rows="7" readonly></textarea>
               </div>
               <div class="form-group" style="margin-top:10px;">
                 <label for="line-manual-ai-output">貼回 Google AI 的回覆內容（選填，可自動拆解並歸檔情報）</label>
@@ -516,19 +586,16 @@
               <h2>情緒潛台詞、建議回覆與新情報</h2>
             </div>
 
-            <!-- 1. 情緒與潛台詞 -->
             <div class="mood-insight-box">
-              <div class="mood-insight-title">🧠 對方情緒與潛台詞判讀（右綠氣泡＝我 ／ 左白氣泡＝對方）</div>
+              <div class="mood-insight-title">🧠 對方情緒與潛台詞判讀（右側＝我 ／ 左側＝對方）</div>
               <p id="line-result-mood" class="mood-insight-text"></p>
             </div>
 
-            <!-- 2. 三種語氣建議回覆 -->
             <div class="sub-section-block">
               <h3 class="sub-heading">💬 3 種不同語氣建議回覆（點擊一鍵複製）</h3>
               <div id="line-result-replies" class="replies-grid"></div>
             </div>
 
-            <!-- 3. 萃取的新情報條目 -->
             <div class="sub-section-block">
               <div class="label-with-toggle" style="margin-bottom:8px;">
                 <h3 class="sub-heading" style="margin:0;">📌 從對話萃取的新情報 / 互動事件</h3>
@@ -539,13 +606,11 @@
               <div id="line-result-intel-list" class="intel-extract-list"></div>
             </div>
 
-            <!-- 4. AI 辨識出的背景/喜好補充建議 -->
             <div id="line-result-profile-suggestions-wrap" class="sub-section-block hidden">
               <h3 class="sub-heading">✨ 偵測到可更新 / 預填的人物檔案欄位</h3>
               <div id="line-result-profile-suggestions" class="profile-suggestions-list"></div>
             </div>
 
-            <!-- 儲存動作列（雙入口分流） -->
             <div class="line-save-footer">
               <button type="button" id="btn-line-save-locked" class="btn btn-primary hidden">
                 💾 儲存情報至目前對象
@@ -601,7 +666,6 @@
             提示：可雙指縮放、拖曳節點位置；點擊「人物」查看摘要卡，點擊「連線標籤」可直接修改或刪除關係。
           </div>
 
-          <!-- 點擊節點彈出的人物摘要卡 -->
           <aside id="graph-node-card" class="graph-node-card hidden" aria-label="人物摘要卡">
             <button type="button" id="btn-node-card-close" class="node-card-close" aria-label="關閉摘要卡">✕</button>
             <div class="node-card-head">
@@ -653,7 +717,6 @@
         </div>
 
         <div class="settings-grid">
-          <!-- GAS Web App URL 設定 -->
           <div class="dossier-card">
             <div class="dossier-card-head">
               <span class="layer-pill layer-pill-blue">雲端連線</span>
@@ -681,7 +744,6 @@
             <div id="gas-connection-status" class="status-callout hidden"></div>
           </div>
 
-          <!-- Gemini API 設定（零費用模式 A） -->
           <div class="dossier-card">
             <div class="dossier-card-head">
               <span class="layer-pill layer-pill-emerald">AI 視覺分析</span>
@@ -721,7 +783,6 @@
             <div id="gemini-config-status" class="status-callout hidden"></div>
           </div>
 
-          <!-- 同步狀態與快取資訊 -->
           <div class="dossier-card">
             <div class="dossier-card-head">
               <span class="layer-pill">本地快取</span>
@@ -750,7 +811,6 @@
             </div>
           </div>
 
-          <!-- 完整 JSON 備份與匯入 -->
           <div class="dossier-card">
             <div class="dossier-card-head">
               <span class="layer-pill layer-pill-amber">資料備份</span>
@@ -834,6 +894,7 @@
               <option value="region">居住 / 活動地區 (region)</option>
               <option value="jobTitle">職業 / 職稱 (jobTitle)</option>
               <option value="metOccasion">認識場合 (metOccasion)</option>
+              <option value="communicationStyle">溝通風格與偏好</option>
               <option value="foodLikesDislikes">飲食偏好與禁忌</option>
               <option value="interests">興趣與休閒</option>
               <option value="favoriteThingsAndGifts">喜歡的事物</option>
@@ -891,6 +952,52 @@
       </div>
       <div class="modal-foot">
         <button type="button" class="btn btn-primary" data-close-modal="modal-manage-chips">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: 模式 B 快速新增聯絡人 -->
+  <div id="modal-quick-add-person" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-quick-add-title">
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <h3 id="modal-quick-add-title">＋ 快速新增聯絡人</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-quick-add-person" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="quick-person-name">姓名 / 稱呼 <span class="required">*</span></label>
+          <input type="text" id="quick-person-name" class="form-control" placeholder="例如：林子翔">
+        </div>
+        <div class="form-grid-2" style="margin-top:10px;">
+          <div class="form-group">
+            <label for="quick-person-closeness">親近程度</label>
+            <select id="quick-person-closeness" class="form-control">
+              <option value="摯友">摯友</option>
+              <option value="核心人脈">核心人脈</option>
+              <option value="一般朋友" selected>一般朋友</option>
+              <option value="點頭之交">點頭之交</option>
+              <option value="不熟">不熟</option>
+            </select>
+          </div>
+          <div class="form-group" style="justify-content:flex-end;">
+            <label class="unfamiliar-toggle-pill" style="align-self:flex-start;padding:7px 10px;">
+              <input type="checkbox" id="quick-person-unfamiliar">
+              <span>標記為不熟</span>
+            </label>
+          </div>
+        </div>
+        <div class="form-group" style="margin-top:10px;">
+          <label for="quick-person-style">溝通風格與偏好（選填）</label>
+          <input type="text" id="quick-person-style" class="form-control" placeholder="例如：回訊簡短、重視禮貌">
+        </div>
+        <div class="form-group" style="margin-top:10px;">
+          <label for="quick-person-note">簡短備註 / 認識場合（選填）</label>
+          <textarea id="quick-person-note" class="form-control" rows="2" placeholder="例如：IG 設計交流群認識的平面設計師"></textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-quick-add-person">取消</button>
+        <button type="button" id="btn-save-quick-person" class="btn btn-primary">建檔並選取</button>
       </div>
     </div>
   </div>
@@ -1038,7 +1145,7 @@
   <div id="modal-line-classify" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-line-classify-title">
     <div class="modal-card modal-lg">
       <div class="modal-head">
-        <h3 id="modal-line-classify-title">💾 儲存並歸類此 LINE 對話</h3>
+        <h3 id="modal-line-classify-title">💾 儲存並歸類此對話</h3>
         <button type="button" class="modal-close" data-close-modal="modal-line-classify" aria-label="關閉">✕</button>
       </div>
       <div class="modal-body">
@@ -1051,7 +1158,7 @@
           </button>
         </div>
 
-        <!-- 選項 A：選擇現有聯絡人 -->
+        <!-- 選項 A -->
         <div id="panel-classify-existing" class="track-panel">
           <div class="form-group">
             <label for="classify-person-search">搜尋並點選既有人物</label>
@@ -1060,7 +1167,7 @@
           <div id="classify-person-list" class="classify-person-list"></div>
           <label class="checkbox-inline" style="margin-top:10px;">
             <input type="checkbox" id="checkbox-classify-merge-profile" checked>
-            <span>同時將勾選的 AI 欄位建議（喜好/禁忌/近況等）附加更新至該人物檔案</span>
+            <span>同時將勾選的 AI 欄位建議（溝通風格/喜好/禁忌/近況等）附加更新至該人物檔案</span>
           </label>
           <div class="btn-row" style="justify-content:flex-end;margin-top:14px;">
             <button type="button" class="btn btn-ghost" data-close-modal="modal-line-classify">取消</button>
@@ -1068,10 +1175,10 @@
           </div>
         </div>
 
-        <!-- 選項 B：建立新的聯絡人（自動帶入 AI 辨識資料） -->
+        <!-- 選項 B -->
         <div id="panel-classify-new" class="track-panel hidden">
           <p class="form-hint" style="margin-bottom:10px;">
-            系統已將 AI 從本次對話中辨識出的背景、喜好、性格與情報預填於下方，您可微調後一鍵建檔：
+            系統已將 AI 從本次對話中辨識出的背景、溝通風格、喜好、性格與情報預填於下方，您可微調後一鍵建檔：
           </p>
           <div class="form-grid-2">
             <div class="form-group">
@@ -1113,6 +1220,14 @@
             <div class="form-group">
               <label for="classify-new-appearance">外貌或性格特徵</label>
               <input type="text" id="classify-new-appearance" class="form-control">
+            </div>
+            <div class="form-group span-2">
+              <label for="classify-new-style">溝通風格與偏好</label>
+              <input type="text" id="classify-new-style" class="form-control">
+            </div>
+            <div class="form-group span-2">
+              <label for="classify-new-reminder">下次見面必聊／待辦提醒</label>
+              <input type="text" id="classify-new-reminder" class="form-control">
             </div>
             <div class="form-group">
               <label for="classify-new-food">飲食偏好與禁忌</label>

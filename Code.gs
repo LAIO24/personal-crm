@@ -4,7 +4,7 @@
  * ============================================================================
  *
  * 工作表結構：
- *   1. 01_人物檔案（25 欄，updatedAt 僅記錄 YYYY-MM-DD）
+ *   1. 01_人物檔案（27 欄，updatedAt 僅記錄 YYYY-MM-DD；含 communicationStyle、nextMeetupReminder）
  *   2. 02_人物關係連線（5 欄）
  *   3. 03_互動與情報紀錄（7 欄：recordId, personId, recordType, hasDate, dateStr, content, createdAt）
  *
@@ -41,7 +41,9 @@ const SCHEMA = {
       'familyRelations',
       'recentGoalsAndWorries',
       'avatarBase64',
-      'updatedAt'
+      'updatedAt',
+      'communicationStyle',
+      'nextMeetupReminder'
     ],
     booleanFields: ['isUnfamiliar'],
     dateOnlyFields: ['updatedAt']
@@ -83,6 +85,8 @@ const LINE_SYNC_UPDATABLE_FIELDS = [
   'jobTitle',
   'company',
   'appearancePersonality',
+  'communicationStyle',
+  'nextMeetupReminder',
   'foodLikesDislikes',
   'interests',
   'favoriteThingsAndGifts',
@@ -146,10 +150,22 @@ function ensureSheet_(ss, config) {
 
       if (missingHeaders.length > 0) {
         const startCol = existingHeaders.length + 1;
+        const neededCols = existingHeaders.length + missingHeaders.length;
+        if (sheet.getMaxColumns() < neededCols) {
+          sheet.insertColumnsAfter(
+            sheet.getMaxColumns(),
+            neededCols - sheet.getMaxColumns()
+          );
+        }
         sheet
           .getRange(1, startCol, 1, missingHeaders.length)
           .setValues([missingHeaders]);
-        styleHeaderRow_(sheet, existingHeaders.length + missingHeaders.length);
+        const maxRows = Math.max(sheet.getMaxRows() - 1, 1);
+        missingHeaders.forEach(function (mh, offset) {
+          const fmt = config.booleanFields.indexOf(mh) !== -1 ? 'General' : '@';
+          sheet.getRange(2, startCol + offset, maxRows, 1).setNumberFormat(fmt);
+        });
+        styleHeaderRow_(sheet, neededCols);
         status = '已補齊缺少欄位：' + missingHeaders.join(', ');
       } else {
         styleHeaderRow_(sheet, lastCol);
@@ -189,7 +205,7 @@ function formatSheetColumns_(sheet, config) {
 
 function getReadySheet_(ss, config) {
   let sheet = ss.getSheetByName(config.name);
-  if (!sheet || sheet.getLastRow() === 0) {
+  if (!sheet || sheet.getLastRow() === 0 || sheet.getLastColumn() < config.headers.length) {
     ensureSheet_(ss, config);
     sheet = ss.getSheetByName(config.name);
   }

@@ -2245,3 +2245,334 @@ textarea.form-control {
 .password-input-wrap .form-control {
   flex: 1;
 }
+
+/* ==================== Part 2 & 3 & 5 Upgrades ==================== */
+
+/* 緊湊人物清單小卡片（手機雙欄／桌面 3~4 欄） */
+.person-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 350px) {
+  .person-cards-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 720px) {
+  .person-cards-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+@media (min-width: 1080px) {
+  .person-cards-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.person-card {
+  position: relative;
+  padding: 10px 11px;
+  gap: 6px;
+  border-radius: 12px;
+  line-height: 1.35;
+}
+
+.person-card-top {
+  gap: 8px;
+  align-items: center;
+}
+
+.person-card .avatar-circle {
+  width: 34px;
+  height: 34px;
+  font-size: 0.78rem;
+  border-width: 1.5px;
+}
+
+.person-card .avatar-circle.is-unfamiliar-avatar {
+  border-width: 2px;
+}
+
+.person-card-name {
+  font-size: 0.94rem;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-card-nickname {
+  font-size: 0.75rem;
+}
+
+.person-card-badges {
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.person-card-badges .badge-closeness,
+.person-card-badges .badge-unfamiliar {
+  padding: 1px 6px;
+  font-size: 0.68rem;
+}
+
+.person-card-company {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.person-card-footer {
+  padding-top: 6px;
+  gap: 4px;
+}
+
+.person-card-footer .updated-at-label {
+  font-size: 0.7rem;
+}
+
+.btn-card-copy-icon {
+  padding: 2px 6px;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  border-radius: 6px;
+}
+
+.card-reminder-pin {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  font-size: 0.75rem;
+  background: #fef3c7;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+  border-radius: 999px;
+  padding: 1px 5px;
+  line-height: 1.2;
+}
+
+/* 人物檔案置頂便利貼提醒（檢視 & 編輯模式） */
+.sticky-reminder-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #fef9c3;
+  border: 1.5px solid #fde047;
+  border-radius: var(--radius-md);
+  padding: 11px 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.sticky-reminder-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1 1 240px;
+}
+
+.sticky-reminder-icon {
+  font-size: 1.15rem;
+  line-height: 1.3;
+}
+
+.sticky-reminder-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #854d0e;
+}
+
+.sticky-reminder-text {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: #422006;
+  margin-top: 1px;
+}
+
+.sticky-clear-btn {
+  background: #ffffff;
+  border-color: #eab308;
+  color: #854d0e;
+}
+
+.sticky-clear-btn:hover {
+  background: #fef08a;
+}
+
+.sticky-reminder-edit-card {
+  background: #fef9c3;
+  border: 1.5px solid #fde047;
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sticky-reminder-edit-card label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #854d0e;
+}
+
+.sticky-reminder-input {
+  background: #ffffff;
+  border-color: #facc15;
+}
+
+/* 公司與職稱同行並排 */
+.company-job-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 480px) {
+  .company-job-row {
+    gap: 8px;
+  }
+}
+
+/* 編輯模式可折疊手風琴 */
+.dossier-accordion {
+  padding: 0;
+  overflow: hidden;
+}
+
+.dossier-accordion-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.dossier-accordion-summary::-webkit-details-marker {
+  display: none;
+}
+
+.accordion-title-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.accordion-title-left h2 {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+
+.accordion-count-badge {
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.accordion-chevron {
+  font-size: 1rem;
+  color: var(--text-muted);
+  transition: transform 0.2s ease;
+}
+
+.dossier-accordion[open] .accordion-chevron {
+  transform: rotate(180deg);
+}
+
+.dossier-accordion-body {
+  padding: 0 18px 18px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+/* 檢視模式唯讀呈現 */
+.view-profile-header-block {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.view-avatar-md {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: #ffffff;
+  border: 2.5px solid var(--border-strong);
+}
+
+.view-avatar-md.is-unfamiliar-avatar {
+  border: 2.5px dashed var(--danger);
+}
+
+.view-avatar-md img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.view-field-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px 18px;
+}
+
+@media (min-width: 640px) {
+  .view-field-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.view-field-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+.view-field-item.span-2 {
+  grid-column: 1 / -1;
+}
+
+.view-field-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.view-field-value {
+  font-size: 0.93rem;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 模式 B 對象選擇區 */
+.mode-b-target-card {
+  background: var(--primary-soft);
+  border: 1px solid #93c5fd;
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}

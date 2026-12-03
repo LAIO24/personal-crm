@@ -59,7 +59,7 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
     const bg = getAvatarColor(seed || name);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="128" height="128" rx="64" fill="${bg}"/><text x="64" y="68" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-family="Noto Sans TC, Microsoft JhengHei, sans-serif" font-size="44" font-weight="700">${initials}</text></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="128" height="128" rx="64" fill="${bg}"/><text x="64" y="66" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-family="Noto Sans TC, Microsoft JhengHei, sans-serif" font-size="48" font-weight="700">${initials}</text></svg>`;
     return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
   }
 
@@ -269,30 +269,33 @@
       {
         selector: 'node.person-node',
         style: {
-          width: 60,
-          height: 60,
+          width: 38,
+          height: 38,
           shape: 'ellipse',
           'background-image': 'data(avatar)',
           'background-fit': 'cover',
           'background-clip': 'node',
           'background-color': '#e2e8f0',
-          'border-width': 3,
+          'border-width': 2.5,
           'border-color': '#ffffff',
           'border-style': 'solid',
           label: 'data(label)',
           'text-valign': 'bottom',
           'text-halign': 'center',
-          'text-margin-y': 7,
+          'text-margin-y': 6,
           'font-family': 'Noto Sans TC, sans-serif',
-          'font-size': 12,
+          'font-size': 15,
           'font-weight': 'bold',
           color: '#0f172a',
+          'text-outline-color': '#ffffff',
+          'text-outline-width': 2,
+          'text-outline-opacity': 0.85,
           'text-background-color': '#ffffff',
           'text-background-opacity': 0.94,
           'text-background-shape': 'roundrectangle',
-          'text-background-padding': '3px',
-          'text-border-width': 1,
-          'text-border-color': '#e2e8f0',
+          'text-background-padding': '4px',
+          'text-border-width': 1.2,
+          'text-border-color': '#cbd5e1',
           'text-border-opacity': 1,
           'z-index': 20
         }
@@ -301,7 +304,7 @@
         selector: 'node.person-node[isUnfamiliar="yes"]',
         style: {
           'border-color': '#ef4444',
-          'border-width': 3.5,
+          'border-width': 3,
           'border-style': 'dashed'
         }
       },

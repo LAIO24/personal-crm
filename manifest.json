@@ -1,7 +1,7 @@
 {
   "name": "人際關係與情報管理系統｜Personal CRM",
   "short_name": "人脈情報",
-  "description": "純前端個人人際關係與情報管理系統，支援雲端同步、雙軌篩選與視覺化人物關係圖譜",
+  "description": "整合個人人際關係情報管理（Personal CRM）與跨平台對話分析助手的純前端 PWA，支援雲端同步、雙軌篩選與視覺化人物關係圖譜",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

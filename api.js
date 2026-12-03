@@ -38,7 +38,9 @@
     'familyRelations',
     'recentGoalsAndWorries',
     'avatarBase64',
-    'updatedAt'
+    'updatedAt',
+    'communicationStyle',
+    'nextMeetupReminder'
   ];
 
   const EDGE_FIELDS = [

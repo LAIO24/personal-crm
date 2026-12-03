@@ -10,6 +10,8 @@
     'jobTitle',
     'region',
     'appearancePersonality',
+    'communicationStyle',
+    'nextMeetupReminder',
     'foodLikesDislikes',
     'interests',
     'favoriteThingsAndGifts',
@@ -24,6 +26,8 @@
     jobTitle: '職業 / 職稱',
     region: '居住 / 活動地區',
     appearancePersonality: '外貌或性格特徵',
+    communicationStyle: '溝通風格與偏好',
+    nextMeetupReminder: '下次見面必聊／待辦提醒',
     foodLikesDislikes: '飲食偏好與禁忌',
     interests: '興趣與休閒',
     favoriteThingsAndGifts: '喜歡的事物與送禮線索',
@@ -31,6 +35,21 @@
     familyRelations: '家庭與重要關係',
     recentGoalsAndWorries: '近期目標與煩惱'
   };
+
+  /**
+   * 同時套用於模式 A System Prompt 與模式 B 複製範本的通用判讀與終極防背景誤判規則
+   */
+  const SYSTEM_INSTRUCTION_RULES = [
+    '你是一位擅長人際溝通、職場與生活情商分析的「Personal CRM 對話策略顧問」。請使用繁體中文回答。',
+    '',
+    '【通訊軟體判讀規則】',
+    '截圖可能來自 LINE、Instagram、Messenger、WhatsApp 或其他通訊軟體，無論氣泡顏色為何，一律以「右側氣泡／訊息為我（使用者），左側氣泡／訊息為對方」進行判讀。若為多張截圖，請依對話時序整合分析。',
+    '',
+    '【嚴格視覺排除與貼圖辨識規則】',
+    '1. 絕對忽略聊天室背景圖（桌布插畫、卡通人物、照片）、主題裝飾與手機狀態列——這些皆為使用者本人的介面設定，嚴禁誤判為對方的喜好，也嚴禁誤判為「使用者或對方傳送的貼圖」。',
+    '2. 辨識「真實貼圖」的強制標準：只有旁邊緊鄰著獨立時間戳記（如 14:25）或「已讀」字樣（或各通訊軟體對應的傳送時間／已讀標記）的圖案，才算真實傳送的貼圖。凡是周圍沒有獨立時間戳記、被氣泡部分遮擋、或出現在氣泡縫隙中的卡通／插畫圖案，100% 都是背景桌布，分析時必須完全無視，不得在任何分析或回覆建議中提及。',
+    '3. 僅能從左側對方實際說出的文字氣泡，或明確帶有時間戳記的對方傳送圖片／連結中萃取對方的喜好、禁忌與新情報；貼圖僅用於輔助判斷當下語氣，不可單憑貼圖角色推論對方喜好。'
+  ].join('\n');
 
   function formatBytes(bytes) {
     if (!bytes || bytes < 1024) return `${bytes || 0} B`;
@@ -75,7 +94,6 @@
           const base64 = dataUrl.split(',')[1] || '';
           const compressedBytes = Math.round((base64.length * 3) / 4);
 
-          // 立即清理畫布參考以利垃圾回收
           canvas.width = 0;
           canvas.height = 0;
           URL.revokeObjectURL(objectUrl);
@@ -107,12 +125,12 @@
 
   function formatPersonContext(person, records) {
     if (!person) {
-      return '（目前為外部快速分析模式，尚未指定既有聯絡人檔案；請依據對話內容自行判別對方身份與背景線索。）';
+      return '（未指定特定聯絡人 — 一般對話分析；請依據對話內容自行判別對方語氣與背景線索。）';
     }
 
     const lines = [
       `姓名：${person.name || '未填寫'}${person.nickname ? `（暱稱/英文名：${person.nickname}）` : ''}`,
-      `親近程度：${person.closeness || '一般朋友'}${person.isUnfamiliar ? '（⚠️ 標記為不熟，請注意分寸與禮貌界線）' : ''}`
+      `親近程度：${person.closeness || '一般朋友'}${person.isUnfamiliar ? '（⚠️ 標記為不熟，請嚴格注意分寸與禮貌界線）' : ''}`
     ];
 
     if (person.company || person.jobTitle || person.region) {
@@ -121,6 +139,8 @@
       );
     }
     if (person.metOccasion) lines.push(`認識場合：${person.metOccasion}`);
+    if (person.nextMeetupReminder) lines.push(`📌 下次見面必聊／待辦提醒：${person.nextMeetupReminder}`);
+    if (person.communicationStyle) lines.push(`🗣️ 溝通風格與偏好：${person.communicationStyle}`);
     if (person.appearancePersonality) lines.push(`外貌或性格特徵：${person.appearancePersonality}`);
     if (person.foodLikesDislikes) lines.push(`飲食偏好與禁忌：${person.foodLikesDislikes}`);
     if (person.interests) lines.push(`興趣與休閒：${person.interests}`);
@@ -129,11 +149,12 @@
     if (person.familyRelations) lines.push(`家庭與重要關係：${person.familyRelations}`);
     if (person.recentGoalsAndWorries) lines.push(`近期目標與煩惱：${person.recentGoalsAndWorries}`);
 
-    const recentRecs = (records || []).slice(0, 8);
+    // 取最近 5 筆互動與其他情報紀錄
+    const recentRecs = (records || []).slice(0, 5);
     if (recentRecs.length > 0) {
-      lines.push('近期互動與情報紀錄：');
+      lines.push('最近 5 筆互動與其他情報紀錄：');
       recentRecs.forEach((r) => {
-        const tag = r.recordType === 'interaction' ? '互動' : '情報';
+        const tag = r.recordType === 'interaction' ? '互動紀錄' : '其他情報';
         const datePart = r.hasDate && r.dateStr ? `[${r.dateStr}] ` : '';
         lines.push(`- (${tag}) ${datePart}${r.content}`);
       });
@@ -147,30 +168,30 @@
     const records = options.records || [];
     const chatText = String(options.chatText || '').trim();
     const scenario = String(options.scenario || '').trim();
-    const hasImages = Boolean(options.hasImages);
     const forApiJson = Boolean(options.forApiJson);
     const todayStr = options.todayStr || new Date().toISOString().slice(0, 10);
 
     const personContext = formatPersonContext(person, records);
 
-    const sections = [
-      '你是一位擅長人際溝通、職場與生活情商分析的「Personal CRM 對話策略顧問」。請使用繁體中文回答。',
-      '',
-      '【重要視覺與角色判讀規則】',
-      hasImages
-        ? '- 我會提供 LINE 對話截圖：截圖中「右側綠色氣泡」是我（使用者本人）說的話，「左側白色氣泡（附對方頭像）」是對方說的話。若有多張截圖，請依對話時序整合判讀。'
-        : '- 若貼上的純文字對話有標示方向，請區分「我」與「對方」的發言立場。',
-      '- 請務必結合下方對象既有檔案中的喜好、社交地雷、親近程度與近期狀態進行分析；若對方標記為「不熟」或點頭之交，回覆應避免過度越界或踩雷。',
+    const sections = [];
+
+    if (!forApiJson) {
+      // 模式 B 複製範本：完整放入相同之通用判讀與嚴格視覺排除規則
+      sections.push(SYSTEM_INSTRUCTION_RULES, '');
+    }
+
+    sections.push(
+      '請務必結合下方對象既有檔案中的「溝通風格與偏好」、性格、喜好、社交地雷、親近程度與近期狀態進行分析；若對方標記為「不熟」或點頭之交，回覆應避免過度越界或踩雷。',
       '',
       '【對象背景檔案】',
       personContext,
       '',
       `【目前情境 / 我想達成的目標】\n${scenario || '（未特別指定，請依據對話自然延續關係並提供最佳應對建議）'}`,
       '',
-      `【對話文字補充】\n${chatText || '（無額外純文字，請直接讀取截圖中的對話內容）'}`,
+      `【對話文字內容 / 補充說明】\n${chatText || (forApiJson ? '（無額外純文字，請直接讀取截圖中的對話氣泡）' : '（我會直接將通訊軟體截圖或對話一併貼給你分析）')}`,
       '',
       `【今天日期】${todayStr}`
-    ];
+    );
 
     if (forApiJson) {
       sections.push(
@@ -180,35 +201,36 @@
         '{',
         '  "moodAndSubtext": "綜合分析對方目前的情緒狀態、對我的態度熱度、潛台詞與需注意的溝通眉角（約 80~180 字）",',
         '  "replies": [',
-        '    { "tone": "溫和親切", "message": "可直接複製貼上發送的 LINE 回覆訊息", "reason": "為什麼這樣回" },',
-        '    { "tone": "幽默輕鬆", "message": "可直接複製貼上發送的 LINE 回覆訊息", "reason": "為什麼這樣回" },',
-        '    { "tone": "理性得體", "message": "可直接複製貼上發送的 LINE 回覆訊息", "reason": "為什麼這樣回" }',
+        '    { "tone": "溫和親切", "message": "可直接複製貼上發送的回覆訊息", "reason": "為什麼這樣回" },',
+        '    { "tone": "幽默輕鬆", "message": "可直接複製貼上發送的回覆訊息", "reason": "為什麼這樣回" },',
+        '    { "tone": "理性得體", "message": "可直接複製貼上發送的回覆訊息", "reason": "為什麼這樣回" }',
         '  ],',
         '  "extractedIntel": [',
-        '    { "recordType": "intel", "hasDate": false, "dateStr": "", "content": "從對話中萃取出的具體新情報（喜好、禁忌、近況、行程線索等）" }',
+        '    { "recordType": "intel", "hasDate": false, "dateStr": "", "content": "僅從左側對方文字氣泡或帶時間戳記的對方圖片/連結中萃取之具體新情報" }',
         '  ],',
         '  "profileSuggestions": {',
         '    "nickname": "", "company": "", "jobTitle": "", "region": "",',
-        '    "appearancePersonality": "", "foodLikesDislikes": "", "interests": "",',
+        '    "appearancePersonality": "", "communicationStyle": "", "nextMeetupReminder": "",',
+        '    "foodLikesDislikes": "", "interests": "",',
         '    "favoriteThingsAndGifts": "", "socialTaboos": "", "familyRelations": "", "recentGoalsAndWorries": ""',
         '  }',
         '}',
         '- replies 必須固定提供 3 種不同語氣的回覆。',
         '- extractedIntel 中，若是明確發生的互動事件或約定請設 recordType 為 "interaction" 並填 dateStr (YYYY-MM-DD)；若為喜好、近況、背景線索則設為 "intel"（無明確日期則 hasDate 為 false）。若無新情報可回傳空陣列。',
-        '- profileSuggestions 僅填入「本次對話中新發現、且原本檔案未記載或需補充」的欄位，沒有就留空字串 ""。'
+        '- profileSuggestions 僅填入「本次對話中由對方明確提及的新資訊」，沒有就留空字串 ""。'
       );
     } else {
       sections.push(
         '',
         '【請依以下三個部分輸出分析結果】',
-        '1. **對方情緒與潛台詞分析**：結合上述背景，說明對方目前心情、互動意願與隱藏顧慮。',
-        '2. **3 種不同語氣的建議回覆**（請給可直接複製傳送的 LINE 訊息）：',
+        '1. **對方情緒與潛台詞分析**：結合上述背景與溝通風格，說明對方目前心情、互動意願與隱藏顧慮。',
+        '2. **3 種不同語氣的建議回覆**（請給可直接複製傳送的訊息）：',
         '   - 語氣一：溫和親切',
         '   - 語氣二：幽默輕鬆',
         '   - 語氣三：理性得體',
-        '3. **本次對話萃取的新情報與可補充檔案**：條列出對方提到的喜好、地雷、家庭/工作近況或約會行程。',
+        '3. **本次對話萃取的新情報與可補充檔案**：僅根據左側對方明確文字訊息或帶時間戳記之對方內容，條列出對方提到的喜好、地雷、近況或約定提醒（嚴禁將聊天室背景桌布或無時間戳記插畫當作情報）。',
         '',
-        '（若方便，也請在回答最末端附上一份 ```json ... ``` 格式的結構化摘要，包含 moodAndSubtext、replies、extractedIntel、profileSuggestions，方便我一鍵貼回 CRM 系統自動歸檔。）'
+        '（若方便，也請在回答最末端附上一份 ```json ... ``` 格式的結構化摘要，包含 moodAndSubtext、replies、extractedIntel、profileSuggestions，方便我貼回 CRM 系統一鍵歸檔。）'
       );
     }
 
@@ -292,7 +314,6 @@
     const raw = String(text || '').trim();
     if (!raw) throw new Error('AI 未回傳任何內容');
 
-    // 先嘗試匹配 ```json ... ``` 區塊
     const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
     if (fenced && fenced[1]) {
       try {
@@ -302,11 +323,9 @@
       }
     }
 
-    // 嘗試直接整段解析
     try {
       return JSON.parse(raw);
     } catch (e) {
-      // 尋找最外層大括號
       const firstBrace = raw.indexOf('{');
       const lastBrace = raw.lastIndexOf('}');
       if (firstBrace !== -1 && lastBrace > firstBrace) {
@@ -349,6 +368,9 @@
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
+        system_instruction: {
+          parts: [{ text: SYSTEM_INSTRUCTION_RULES }]
+        },
         contents: [
           {
             role: 'user',
@@ -356,7 +378,7 @@
           }
         ],
         generationConfig: {
-          temperature: 0.5,
+          temperature: 0.45,
           responseMimeType: 'application/json'
         }
       })
@@ -390,9 +412,6 @@
     return normalizeAiResult(parsed);
   }
 
-  /**
-   * 匯入模式 B 手動貼回的 AI 結果（支援 JSON 或條列純文字）
-   */
   function parseManualAiResponse(text) {
     const raw = String(text || '').trim();
     if (!raw) {
@@ -403,7 +422,6 @@
       const jsonObj = extractJsonBlock(raw);
       return normalizeAiResult(jsonObj);
     } catch (e) {
-      // 若使用者只貼回純文字段落，將每一行非空條列轉為可勾選情報
       const lines = raw
         .split(/\r?\n/)
         .map((l) => l.replace(/^[\-\*•\d\.\)\s]+/, '').trim())
@@ -430,6 +448,7 @@
   global.CRM_LINE = {
     MAX_WIDTH,
     JPEG_QUALITY,
+    SYSTEM_INSTRUCTION_RULES,
     PROFILE_SUGGESTION_KEYS,
     PROFILE_FIELD_LABELS,
     formatBytes,
