@@ -601,9 +601,19 @@
               <div id="line-result-replies" class="replies-grid"></div>
             </div>
 
+            <div id="line-result-profile-suggestions-wrap" class="sub-section-block">
+              <div class="label-with-toggle" style="margin-bottom:8px;">
+                <h3 class="sub-heading" style="margin:0;">🗂️ 自動歸位至人物檔案欄位（直接填入對應欄位）</h3>
+                <button type="button" id="btn-line-add-profile-field" class="btn btn-outline btn-xs">
+                  ＋ 新增欄位
+                </button>
+              </div>
+              <div id="line-result-profile-suggestions" class="profile-suggestions-list"></div>
+            </div>
+
             <div class="sub-section-block">
               <div class="label-with-toggle" style="margin-bottom:8px;">
-                <h3 class="sub-heading" style="margin:0;">📌 從對話萃取的新情報 / 互動事件</h3>
+                <h3 class="sub-heading" style="margin:0;">📌 互動紀錄 ／ 未歸類補充情報</h3>
                 <button type="button" id="btn-line-add-manual-intel" class="btn btn-outline btn-xs">
                   ＋ 手動補充一條
                 </button>
@@ -611,14 +621,9 @@
               <div id="line-result-intel-list" class="intel-extract-list"></div>
             </div>
 
-            <div id="line-result-profile-suggestions-wrap" class="sub-section-block hidden">
-              <h3 class="sub-heading">✨ 偵測到可更新 / 預填的人物檔案欄位</h3>
-              <div id="line-result-profile-suggestions" class="profile-suggestions-list"></div>
-            </div>
-
             <div class="line-save-footer">
               <button type="button" id="btn-line-save-locked" class="btn btn-primary hidden">
-                💾 儲存情報至目前對象
+                💾 一鍵寫入人物檔案與紀錄
               </button>
               <button type="button" id="btn-line-open-classify" class="btn btn-line hidden">
                 💾 儲存並歸類此對話

@@ -36,6 +36,212 @@
     recentGoalsAndWorries: '近期目標與煩惱'
   };
 
+  const PROFILE_FIELD_ALIASES = {
+    nickname: ['nickname', 'nick', '暱稱', '英文名', '綽號', '暱稱英文名'],
+    company: ['company', 'org', 'organization', '公司', '任職公司', '單位'],
+    jobTitle: ['jobtitle', 'title', 'role', 'occupation', '職稱', '職業', '職業職稱', '工作', '職務'],
+    region: ['region', 'location', 'city', 'area', '地區', '居住地', '活動地區', '居住活動地區', '城市'],
+    appearancePersonality: [
+      'appearancepersonality',
+      'personality',
+      'appearance',
+      '外貌',
+      '性格',
+      '個性',
+      '外貌或性格特徵',
+      '外貌特徵',
+      '性格特徵',
+      '特質'
+    ],
+    communicationStyle: [
+      'communicationstyle',
+      'style',
+      '溝通風格',
+      '溝通風格與偏好',
+      '說話風格',
+      '回訊習慣',
+      '溝通偏好'
+    ],
+    nextMeetupReminder: [
+      'nextmeetupreminder',
+      'reminder',
+      'followup',
+      'todo',
+      '下次見面必聊',
+      '下次見面必聊待辦提醒',
+      '待辦提醒',
+      '必聊',
+      '見面提醒',
+      '下次見面提醒'
+    ],
+    foodLikesDislikes: [
+      'foodlikesdislikes',
+      'food',
+      'diet',
+      '飲食',
+      '飲食偏好',
+      '飲食禁忌',
+      '飲食偏好與禁忌',
+      '飲食習慣',
+      '食物偏好'
+    ],
+    interests: ['interests', 'interest', 'hobby', 'hobbies', '興趣', '興趣與休閒', '嗜好', '休閒'],
+    favoriteThingsAndGifts: [
+      'favoritethingsandgifts',
+      'favorites',
+      'gifts',
+      '喜歡的事物',
+      '喜歡的事物與送禮線索',
+      '送禮',
+      '送禮線索',
+      '偏好品牌'
+    ],
+    socialTaboos: ['socialtaboos', 'taboo', 'taboos', '地雷', '社交地雷', '禁忌', '避諱', '雷區'],
+    familyRelations: ['familyrelations', 'family', '家庭', '家庭與重要關係', '家庭關係', '家人'],
+    recentGoalsAndWorries: [
+      'recentgoalsandworries',
+      'goals',
+      'worries',
+      'recent',
+      '近期目標與煩惱',
+      '近期目標',
+      '近期煩惱',
+      '目標與煩惱',
+      '近期動態',
+      '近況',
+      '煩惱'
+    ]
+  };
+
+  function normalizeAliasToken(raw) {
+    return String(raw || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s*_`【】\[\]()（）:：\-—_\/／、，,]/g, '');
+  }
+
+  const ALIAS_TO_CANONICAL_KEY = (() => {
+    const map = {};
+    PROFILE_SUGGESTION_KEYS.forEach((key) => {
+      map[normalizeAliasToken(key)] = key;
+      map[normalizeAliasToken(PROFILE_FIELD_LABELS[key])] = key;
+      (PROFILE_FIELD_ALIASES[key] || []).forEach((alias) => {
+        map[normalizeAliasToken(alias)] = key;
+      });
+    });
+    return map;
+  })();
+
+  function resolveProfileFieldKey(rawKey) {
+    if (!rawKey) return null;
+    if (PROFILE_SUGGESTION_KEYS.includes(rawKey)) return rawKey;
+    return ALIAS_TO_CANONICAL_KEY[normalizeAliasToken(rawKey)] || null;
+  }
+
+  function stringifyFieldValue(val) {
+    if (val === undefined || val === null) return '';
+    if (Array.isArray(val)) {
+      const items = val.map((x) => stringifyFieldValue(x)).filter(Boolean);
+      if (items.length === 0) return '';
+      const hasLong = items.some((s) => s.length > 18);
+      return items.join(hasLong ? '\n' : '、');
+    }
+    if (typeof val === 'object') {
+      return Object.values(val)
+        .map((x) => stringifyFieldValue(x))
+        .filter(Boolean)
+        .join('、');
+    }
+    return String(val).trim();
+  }
+
+  function mergeFieldText(existing, incoming) {
+    const cur = String(existing || '').trim();
+    const inc = String(incoming || '').trim();
+    if (!inc) return cur;
+    if (!cur) return inc;
+    if (cur.includes(inc)) return cur;
+    if (inc.includes(cur)) return inc;
+    return `${cur}\n${inc}`;
+  }
+
+  function detectFieldFromPrefixedLine(text) {
+    const clean = String(text || '')
+      .replace(/^[\-\*•\s]+/, '')
+      .trim();
+    if (!clean) return null;
+
+    const match = clean.match(
+      /^(?:【([^】]{1,28})】|\[([^\]]{1,28})\]|\*\*([^*]{1,28})\*\*\s*[：:]?|([^：:\n]{1,22})\s*[：:])\s*(.+)$/
+    );
+    if (!match) return null;
+
+    const keyPart = (match[1] || match[2] || match[3] || match[4] || '').trim();
+    const valPart = (match[5] || '').trim();
+    if (!keyPart || !valPart) return null;
+    if (/^https?$/i.test(keyPart) || /^\d+$/.test(keyPart)) return null;
+
+    const fieldKey = resolveProfileFieldKey(keyPart);
+    if (!fieldKey) return null;
+    return { fieldKey, value: valPart };
+  }
+
+  function inferProfileFieldFromContent(text) {
+    const raw = String(text || '')
+      .replace(/^[\-\*•\s]+/, '')
+      .trim();
+    if (!raw) return null;
+
+    const prefixed = detectFieldFromPrefixedLine(raw);
+    if (prefixed) return prefixed;
+
+    const rules = [
+      { key: 'socialTaboos', re: /(地雷|忌諱|反感|討厭別人|最怕被問|不要提|避開話題|踩雷|大忌)/ },
+      { key: 'nextMeetupReminder', re: /(下次見面|下次碰面|必聊|待辦提醒|記得帶|記得問|要還給|約好下次)/ },
+      {
+        key: 'communicationStyle',
+        re: /(溝通風格|回訊習慣|說話習慣|語氣偏好|長話短說|不喜歡語音|偏好文字|不愛講電話|吃軟不吃硬|愛開玩笑)/
+      },
+      {
+        key: 'foodLikesDislikes',
+        re: /(不吃|忌口|過敏|素食|吃素|無糖|微糖|去冰|愛喝|愛吃|喜歡吃|喜歡喝|討厭吃|愛店|最愛.*(咖啡|茶|酒|甜點|料理|餐廳|火鍋|拉麵))/
+      },
+      {
+        key: 'favoriteThingsAndGifts',
+        re: /(送禮|想買|心願清單|喜歡的品牌|常用香氛|喜歡.*(禮物|花|香水|公仔|品牌))/
+      },
+      {
+        key: 'interests',
+        re: /(興趣|喜歡打|常去.*(運動|登山|爬山|露營|游泳|健身|跑步|瑜伽|看展|聽團|看電影|攝影|烘焙|旅遊)|週末常|最近迷上|匹克球|羽球|高爾夫|網球)/
+      },
+      {
+        key: 'familyRelations',
+        re: /(家人|爸爸|媽媽|父親|母親|哥哥|姊姊|弟弟|妹妹|老婆|老公|太太|先生|女友|男友|兒子|女兒|小孩|寵物|養了(?:貓|狗))/
+      },
+      {
+        key: 'recentGoalsAndWorries',
+        re: /(最近在忙|近期目標|煩惱|壓力大|準備(?:考試|面試|轉職|搬家|專案)|想離職|換工作|身體不適|失眠|專案趕工|近期計畫)/
+      },
+      { key: 'company', re: /(任職於|新公司是|跳槽到|在.+公司(?:工作|上班))/ },
+      {
+        key: 'jobTitle',
+        re: /(職稱是|轉職成為|擔任.*(?:工程師|經理|主管|設計師|顧問|總監|老師|醫師))/
+      },
+      {
+        key: 'region',
+        re: /(住在|搬到|出沒於|目前在.*(?:台北|新北|桃園|台中|台南|高雄|新竹|國外))/
+      },
+      { key: 'appearancePersonality', re: /(個性|性格|脾氣|外貌特徵|內向|外向|細心|慢熟|幽默|直爽)/ }
+    ];
+
+    for (let i = 0; i < rules.length; i++) {
+      if (rules[i].re.test(raw)) {
+        return { fieldKey: rules[i].key, value: raw };
+      }
+    }
+    return null;
+  }
+
   /**
    * 同時套用於模式 A System Prompt 與模式 B 複製範本的通用判讀與終極防背景誤判規則
    */
@@ -205,19 +411,19 @@
         '    { "tone": "幽默輕鬆", "message": "可直接複製貼上發送的回覆訊息", "reason": "為什麼這樣回" },',
         '    { "tone": "理性得體", "message": "可直接複製貼上發送的回覆訊息", "reason": "為什麼這樣回" }',
         '  ],',
-        '  "extractedIntel": [',
-        '    { "recordType": "intel", "hasDate": false, "dateStr": "", "content": "僅從左側對方文字氣泡或帶時間戳記的對方圖片/連結中萃取之具體新情報" }',
-        '  ],',
         '  "profileSuggestions": {',
         '    "nickname": "", "company": "", "jobTitle": "", "region": "",',
         '    "appearancePersonality": "", "communicationStyle": "", "nextMeetupReminder": "",',
         '    "foodLikesDislikes": "", "interests": "",',
         '    "favoriteThingsAndGifts": "", "socialTaboos": "", "familyRelations": "", "recentGoalsAndWorries": ""',
-        '  }',
+        '  },',
+        '  "extractedIntel": [',
+        '    { "recordType": "interaction", "hasDate": true, "dateStr": "YYYY-MM-DD", "content": "僅放明確發生過的互動事件或約定，或完全無法歸入上述 13 個欄位之零星情報" }',
+        '  ]',
         '}',
         '- replies 必須固定提供 3 種不同語氣的回覆。',
-        '- extractedIntel 中，若是明確發生的互動事件或約定請設 recordType 為 "interaction" 並填 dateStr (YYYY-MM-DD)；若為喜好、近況、背景線索則設為 "intel"（無明確日期則 hasDate 為 false）。若無新情報可回傳空陣列。',
-        '- profileSuggestions 僅填入「本次對話中由對方明確提及的新資訊」，沒有就留空字串 ""。'
+        '- **【重要分類規則 — 直接歸位至人物檔案欄位】**：凡是從左側對方訊息得知的暱稱、公司、職稱、地區、外貌性格、溝通風格、下次見面必聊／待辦提醒、飲食偏好與禁忌、興趣休閒、喜歡的事物／送禮線索、社交地雷、家庭關係、近期目標與煩惱，**一律直接精簡填入 `profileSuggestions` 對應欄位（若原檔案已有相同內容則不重複填；沒有新資訊就留空 ""），絕對不要重複塞進 `extractedIntel`**。',
+        '- `extractedIntel` 僅保留兩類：(1) 明確發生過的互動事件或具體約定（`recordType: "interaction"`, `hasDate: true`, `dateStr: "YYYY-MM-DD"`）；(2) 確實無法對應到上方 13 個欄位的零星背景補充（`recordType: "intel"`, `hasDate: false`）。若所有新資訊都已歸位至 `profileSuggestions`，`extractedIntel` 請直接回傳 `[]`。'
       );
     } else {
       sections.push(
@@ -228,9 +434,26 @@
         '   - 語氣一：溫和親切',
         '   - 語氣二：幽默輕鬆',
         '   - 語氣三：理性得體',
-        '3. **本次對話萃取的新情報與可補充檔案**：僅根據左側對方明確文字訊息或帶時間戳記之對方內容，條列出對方提到的喜好、地雷、近況或約定提醒（嚴禁將聊天室背景桌布或無時間戳記插畫當作情報）。',
+        '3. **依人物檔案欄位自動分類整理**：僅根據左側對方明確文字訊息或帶時間戳記之對方內容（嚴禁將背景桌布插畫當作情報），將本次對話得知的新資訊直接分類到以下欄位名稱（沒有的省略）：暱稱、公司、職稱、地區、外貌性格、溝通風格與偏好、下次見面必聊／待辦提醒、飲食偏好與禁忌、興趣與休閒、喜歡的事物與送禮線索、社交地雷、家庭與重要關係、近期目標與煩惱；若有明確日期的事件或約定才另外條列為「互動紀錄」。',
         '',
-        '（若方便，也請在回答最末端附上一份 ```json ... ``` 格式的結構化摘要，包含 moodAndSubtext、replies、extractedIntel、profileSuggestions，方便我貼回 CRM 系統一鍵歸檔。）'
+        '【重要】請務必在回答最後面附上一份 ```json ... ``` 結構化區塊（將上述新資訊直接填入 `profileSuggestions` 對應欄位，不要重複放到 `extractedIntel`，方便 CRM 系統一鍵直接填入各欄位）：',
+        '```json',
+        '{',
+        '  "moodAndSubtext": "情緒與潛台詞摘要",',
+        '  "replies": [',
+        '    { "tone": "溫和親切", "message": "...", "reason": "..." },',
+        '    { "tone": "幽默輕鬆", "message": "...", "reason": "..." },',
+        '    { "tone": "理性得體", "message": "...", "reason": "..." }',
+        '  ],',
+        '  "profileSuggestions": {',
+        '    "nickname": "", "company": "", "jobTitle": "", "region": "",',
+        '    "appearancePersonality": "", "communicationStyle": "", "nextMeetupReminder": "",',
+        '    "foodLikesDislikes": "", "interests": "",',
+        '    "favoriteThingsAndGifts": "", "socialTaboos": "", "familyRelations": "", "recentGoalsAndWorries": ""',
+        '  },',
+        '  "extractedIntel": []',
+        '}',
+        '```'
       );
     }
 
@@ -262,7 +485,23 @@
       })
       .filter((r) => r.message);
 
-    const extractedIntel = (Array.isArray(obj.extractedIntel) ? obj.extractedIntel : [])
+    const rawSug =
+      obj.profileSuggestions && typeof obj.profileSuggestions === 'object'
+        ? obj.profileSuggestions
+        : obj.profileUpdates && typeof obj.profileUpdates === 'object'
+        ? obj.profileUpdates
+        : {};
+    const profileSuggestions = {};
+    Object.keys(rawSug).forEach((rawKey) => {
+      const canonicalKey = resolveProfileFieldKey(rawKey);
+      if (!canonicalKey) return;
+      const val = stringifyFieldValue(rawSug[rawKey]);
+      if (val) {
+        profileSuggestions[canonicalKey] = mergeFieldText(profileSuggestions[canonicalKey], val);
+      }
+    });
+
+    const rawIntel = (Array.isArray(obj.extractedIntel) ? obj.extractedIntel : [])
       .map((item, idx) => {
         if (typeof item === 'string') {
           return {
@@ -271,6 +510,7 @@
             recordType: 'intel',
             hasDate: false,
             dateStr: '',
+            targetField: '',
             content: item.trim()
           };
         }
@@ -287,19 +527,41 @@
           recordType: rt,
           hasDate: hasDate && Boolean(dateStr),
           dateStr: hasDate ? dateStr : '',
+          targetField: String((item && (item.targetField || item.field)) || '').trim(),
           content: String((item && item.content) || '').trim()
         };
       })
       .filter((i) => i.content);
 
-    const rawSug =
-      obj.profileSuggestions && typeof obj.profileSuggestions === 'object'
-        ? obj.profileSuggestions
-        : {};
-    const profileSuggestions = {};
-    PROFILE_SUGGESTION_KEYS.forEach((key) => {
-      const val = String(rawSug[key] || '').trim();
-      if (val) profileSuggestions[key] = val;
+    // 將未帶日期且可對應到 13 個檔案欄位的 intel 自動歸位至 profileSuggestions，避免全部擠在情報區
+    const extractedIntel = [];
+    rawIntel.forEach((item) => {
+      const explicitKey = resolveProfileFieldKey(item.targetField);
+      if (explicitKey) {
+        profileSuggestions[explicitKey] = mergeFieldText(
+          profileSuggestions[explicitKey],
+          item.content
+        );
+        return;
+      }
+      if (item.recordType === 'intel' && !item.hasDate) {
+        const inferred = inferProfileFieldFromContent(item.content);
+        if (inferred && inferred.fieldKey && inferred.value) {
+          profileSuggestions[inferred.fieldKey] = mergeFieldText(
+            profileSuggestions[inferred.fieldKey],
+            inferred.value
+          );
+          return;
+        }
+      }
+      extractedIntel.push({
+        id: item.id,
+        selected: item.selected,
+        recordType: item.recordType,
+        hasDate: item.hasDate,
+        dateStr: item.dateStr,
+        content: item.content
+      });
     });
 
     return {
@@ -422,25 +684,94 @@
       const jsonObj = extractJsonBlock(raw);
       return normalizeAiResult(jsonObj);
     } catch (e) {
-      const lines = raw
+      const rawLines = raw
         .split(/\r?\n/)
-        .map((l) => l.replace(/^[\-\*•\d\.\)\s]+/, '').trim())
-        .filter((l) => l.length >= 4);
+        .map((l) => l.trim())
+        .filter(Boolean);
 
-      if (lines.length === 0) {
+      if (rawLines.length === 0) {
         throw new Error('無法辨識貼上內容，請確認包含分析文字或 JSON 摘要。');
       }
 
+      const moodRe = /^(?:#+\s*)?(?:\*\*)?(?:1[\.、\)]|一、)\s*.*(?:情緒|潛台詞|mood)/i;
+      const repliesRe = /^(?:#+\s*)?(?:\*\*)?(?:2[\.、\)]|二、)\s*.*(?:建議回覆|語氣|replies)/i;
+      const intelRe = /^(?:#+\s*)?(?:\*\*)?(?:3[\.、\)]|三、)\s*.*(?:新情報|檔案|萃取|補充|分類|intel|profile)/i;
+
+      const hasSections = rawLines.some(
+        (l) => moodRe.test(l) || repliesRe.test(l) || intelRe.test(l)
+      );
+
+      const profileSuggestions = {};
+      const unmatchedIntel = [];
+      const moodLines = [];
+      const parsedReplies = [];
+      let currentSection = hasSections ? 'unknown' : 'intel';
+
+      rawLines.forEach((line) => {
+        if (moodRe.test(line)) {
+          currentSection = 'mood';
+          return;
+        }
+        if (repliesRe.test(line)) {
+          currentSection = 'replies';
+          return;
+        }
+        if (intelRe.test(line)) {
+          currentSection = 'intel';
+          return;
+        }
+
+        const cleaned = line
+          .replace(/^[\-\*•]+\s*/, '')
+          .replace(/^\d+[\.、\)]\s*/, '')
+          .trim();
+        if (!cleaned || cleaned.length < 2) return;
+
+        if (currentSection === 'mood') {
+          moodLines.push(cleaned);
+          return;
+        }
+
+        if (currentSection === 'replies') {
+          const replyMatch = cleaned.match(/^(?:語氣[一二三\d]*[：:]\s*)?([^：:]{2,14})[：:]\s*(.+)$/);
+          if (replyMatch) {
+            parsedReplies.push({
+              tone: replyMatch[1].replace(/\*\*/g, '').trim(),
+              message: replyMatch[2].trim(),
+              reason: ''
+            });
+          }
+          return;
+        }
+
+        const inferred = inferProfileFieldFromContent(cleaned);
+        if (inferred && inferred.fieldKey && inferred.value) {
+          profileSuggestions[inferred.fieldKey] = mergeFieldText(
+            profileSuggestions[inferred.fieldKey],
+            inferred.value
+          );
+        } else if (cleaned.length >= 4) {
+          unmatchedIntel.push({
+            recordType: 'intel',
+            hasDate: false,
+            dateStr: '',
+            content: cleaned
+          });
+        }
+      });
+
+      const hasProfileFields = Object.keys(profileSuggestions).length > 0;
+      const moodText =
+        moodLines.join('\n').trim() ||
+        (hasProfileFields
+          ? '已從貼上內容自動分類並填入對應的人物檔案欄位，可於下方確認或調整。'
+          : (unmatchedIntel[0] && unmatchedIntel[0].content) || '');
+
       return normalizeAiResult({
-        moodAndSubtext: lines[0],
-        replies: [],
-        extractedIntel: lines.map((line) => ({
-          recordType: 'intel',
-          hasDate: false,
-          dateStr: '',
-          content: line
-        })),
-        profileSuggestions: {}
+        moodAndSubtext: moodText,
+        replies: parsedReplies,
+        extractedIntel: unmatchedIntel,
+        profileSuggestions
       });
     }
   }
@@ -451,6 +782,8 @@
     SYSTEM_INSTRUCTION_RULES,
     PROFILE_SUGGESTION_KEYS,
     PROFILE_FIELD_LABELS,
+    resolveProfileFieldKey,
+    inferProfileFieldFromContent,
     formatBytes,
     compressImageFile,
     buildAnalysisPrompt,

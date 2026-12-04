@@ -78,6 +78,7 @@
       images: [],
       result: null,
       selectedProfileSugKeys: [],
+      profileFieldRows: [],
       classifyTab: 'existing',
       classifySelectedPersonId: null
     }
@@ -1794,6 +1795,7 @@
     releaseLineImages();
     state.lineAnalyzer.result = null;
     state.lineAnalyzer.selectedProfileSugKeys = [];
+    state.lineAnalyzer.profileFieldRows = [];
     if (!keepTarget) {
       state.lineAnalyzer.entryMode = 'quick';
       state.lineAnalyzer.lockedPersonId = null;
@@ -2030,6 +2032,9 @@
 
       state.lineAnalyzer.result = result;
       state.lineAnalyzer.selectedProfileSugKeys = Object.keys(result.profileSuggestions || {});
+      state.lineAnalyzer.profileFieldRows = buildProfileFieldRowsFromSuggestions(
+        result.profileSuggestions
+      );
       renderLineAnalysisResults();
       showToast('AI 對話分析完成，暫存截圖已自動釋放！', 'success');
     } catch (err) {
@@ -2054,6 +2059,9 @@
       const result = LINE.parseManualAiResponse(raw);
       state.lineAnalyzer.result = result;
       state.lineAnalyzer.selectedProfileSugKeys = Object.keys(result.profileSuggestions || {});
+      state.lineAnalyzer.profileFieldRows = buildProfileFieldRowsFromSuggestions(
+        result.profileSuggestions
+      );
       renderLineAnalysisResults();
       showToast('已解析貼回的 AI 分析結果，可勾選並儲存情報！', 'success');
     } catch (err) {
@@ -2120,6 +2128,17 @@
     $('btn-line-open-classify').classList.toggle('hidden', hasLocked);
   }
 
+  function buildProfileFieldRowsFromSuggestions(profileSuggestions) {
+    const sug =
+      profileSuggestions && typeof profileSuggestions === 'object' ? profileSuggestions : {};
+    return LINE.PROFILE_SUGGESTION_KEYS.filter((k) => String(sug[k] || '').trim()).map((k) => ({
+      id: API.generateLocalId('pf'),
+      selected: true,
+      fieldKey: k,
+      value: String(sug[k] || '').trim()
+    }));
+  }
+
   function renderLineAnalysisResults() {
     const res = state.lineAnalyzer.result;
     if (!res) return;
@@ -2159,62 +2178,139 @@
       });
     }
 
+    renderLineProfileSuggestionsList();
     renderLineExtractedIntelList();
+    updateLineSaveButtonsVisibility();
+  }
 
-    const sugWrap = $('line-result-profile-suggestions-wrap');
+  function renderLineProfileSuggestionsList() {
     const sugList = $('line-result-profile-suggestions');
-    const sugKeys = Object.keys(res.profileSuggestions || {});
-    if (sugKeys.length === 0) {
-      sugWrap.classList.add('hidden');
-      sugList.innerHTML = '';
-    } else {
-      sugWrap.classList.remove('hidden');
-      sugList.innerHTML = sugKeys
-        .map((key) => {
-          const checked = state.lineAnalyzer.selectedProfileSugKeys.includes(key);
-          const label = LINE.PROFILE_FIELD_LABELS[key] || key;
-          return `
-            <div class="profile-sug-row">
-              <input type="checkbox" class="chk-profile-sug" data-sug-key="${escapeHtml(key)}" ${checked ? 'checked' : ''}>
-              <label>${escapeHtml(label)}</label>
-              <input type="text" class="form-control inp-profile-sug" data-sug-key="${escapeHtml(key)}" value="${escapeHtml(res.profileSuggestions[key])}">
-            </div>
-          `;
-        })
-        .join('');
+    if (!sugList) return;
+    const rows = state.lineAnalyzer.profileFieldRows || [];
+    const activePid = getActiveTargetIdForLine();
+    const { person } = getTargetPersonAndRecords(activePid);
 
-      sugList.querySelectorAll('.chk-profile-sug').forEach((chk) => {
-        chk.addEventListener('change', () => {
-          const k = chk.dataset.sugKey;
-          if (chk.checked) {
-            if (!state.lineAnalyzer.selectedProfileSugKeys.includes(k)) {
-              state.lineAnalyzer.selectedProfileSugKeys.push(k);
-            }
-          } else {
-            state.lineAnalyzer.selectedProfileSugKeys = state.lineAnalyzer.selectedProfileSugKeys.filter(
-              (x) => x !== k
-            );
-          }
-        });
-      });
-
-      sugList.querySelectorAll('.inp-profile-sug').forEach((inp) => {
-        inp.addEventListener('input', () => {
-          res.profileSuggestions[inp.dataset.sugKey] = inp.value;
-        });
-      });
+    if (rows.length === 0) {
+      sugList.innerHTML =
+        '<p class="form-hint">本次對話未偵測到明確的新檔案欄位，可點上方「＋ 新增欄位」手動指定，或將下方情報改派至指定欄位。</p>';
+      return;
     }
 
-    updateLineSaveButtonsVisibility();
+    sugList.innerHTML = rows
+      .map((row, idx) => {
+        const fieldOptions = LINE.PROFILE_SUGGESTION_KEYS.map((key) => {
+          const label = LINE.PROFILE_FIELD_LABELS[key] || key;
+          return `<option value="${escapeHtml(key)}" ${row.fieldKey === key ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+        }).join('');
+
+        let currentHint = '';
+        if (person) {
+          const curVal = String(person[row.fieldKey] || '').trim();
+          if (curVal) {
+            const preview = curVal.length > 60 ? `${curVal.slice(0, 60)}…` : curVal;
+            currentHint = `<div class="profile-sug-current-hint">現有內容：${escapeHtml(preview)}（儲存時將自動附加）</div>`;
+          } else {
+            currentHint = '<div class="profile-sug-current-hint">原欄位空白，儲存時將直接填入</div>';
+          }
+        }
+
+        return `
+          <div class="profile-sug-row" data-pf-idx="${idx}">
+            <div class="profile-sug-controls">
+              <label class="checkbox-inline">
+                <input type="checkbox" class="chk-profile-sug-row" data-idx="${idx}" ${row.selected ? 'checked' : ''}>
+                <span>儲存</span>
+              </label>
+              <div class="btn-row">
+                <select class="select-control select-sm sel-profile-sug-field" data-idx="${idx}" aria-label="指定寫入欄位" style="padding:3px 8px;font-size:0.78rem;">
+                  <optgroup label="直接寫入人物欄位">${fieldOptions}</optgroup>
+                  <optgroup label="改存為紀錄">
+                    <option value="record:interaction">改存：互動紀錄區</option>
+                    <option value="record:intel">改存：其他情報區</option>
+                  </optgroup>
+                </select>
+                <button type="button" class="btn btn-ghost btn-xs btn-remove-profile-sug" data-idx="${idx}" title="移除此欄建議" aria-label="移除">✕</button>
+              </div>
+            </div>
+            <textarea class="form-control txt-profile-sug-value" data-idx="${idx}" rows="2" placeholder="輸入要寫入此欄位的內容...">${escapeHtml(row.value)}</textarea>
+            ${currentHint}
+          </div>
+        `;
+      })
+      .join('');
+
+    sugList.querySelectorAll('.chk-profile-sug-row').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        rows[Number(chk.dataset.idx)].selected = chk.checked;
+      });
+    });
+
+    sugList.querySelectorAll('.txt-profile-sug-value').forEach((ta) => {
+      ta.addEventListener('input', () => {
+        rows[Number(ta.dataset.idx)].value = ta.value;
+      });
+    });
+
+    sugList.querySelectorAll('.btn-remove-profile-sug').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.idx);
+        rows.splice(idx, 1);
+        renderLineProfileSuggestionsList();
+      });
+    });
+
+    sugList.querySelectorAll('.sel-profile-sug-field').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const idx = Number(sel.dataset.idx);
+        const val = sel.value;
+        const row = rows[idx];
+        if (!row) return;
+
+        if (val === 'record:interaction' || val === 'record:intel') {
+          const isInter = val === 'record:interaction';
+          if (!state.lineAnalyzer.result) {
+            state.lineAnalyzer.result = {
+              moodAndSubtext: '',
+              replies: [],
+              extractedIntel: [],
+              profileSuggestions: {}
+            };
+          }
+          if (!Array.isArray(state.lineAnalyzer.result.extractedIntel)) {
+            state.lineAnalyzer.result.extractedIntel = [];
+          }
+          state.lineAnalyzer.result.extractedIntel.push({
+            id: API.generateLocalId('intel'),
+            selected: row.selected,
+            recordType: isInter ? 'interaction' : 'intel',
+            hasDate: isInter,
+            dateStr: isInter ? API.getTodayDateStr() : '',
+            content: String(row.value || '').trim()
+          });
+          rows.splice(idx, 1);
+          renderLineProfileSuggestionsList();
+          renderLineExtractedIntelList();
+          showToast(isInter ? '已改存至「互動紀錄區」' : '已改存至「其他情報區」', 'info');
+        } else {
+          row.fieldKey = val;
+          renderLineProfileSuggestionsList();
+        }
+      });
+    });
   }
 
   function renderLineExtractedIntelList() {
     const res = state.lineAnalyzer.result;
     const listEl = $('line-result-intel-list');
     if (!res || !res.extractedIntel || res.extractedIntel.length === 0) {
-      listEl.innerHTML = '<p class="form-hint">本次對話暫無自動萃取出的情報，可點上方「＋ 手動補充一條」。</p>';
+      listEl.innerHTML =
+        '<p class="form-hint">所有新資訊皆已自動歸位至上方人物欄位（或暫無需記入紀錄區的項目），需要時可點「＋ 手動補充一條」。</p>';
       return;
     }
+
+    const fieldMoveOptions = LINE.PROFILE_SUGGESTION_KEYS.map(
+      (key) => `<option value="field:${escapeHtml(key)}">欄位：${escapeHtml(LINE.PROFILE_FIELD_LABELS[key] || key)}</option>`
+    ).join('');
 
     listEl.innerHTML = res.extractedIntel
       .map(
@@ -2227,8 +2323,11 @@
               </label>
               <div class="btn-row">
                 <select class="select-control select-sm sel-intel-type" data-idx="${idx}" style="padding:3px 8px;font-size:0.78rem;">
-                  <option value="intel" ${item.recordType === 'intel' ? 'selected' : ''}>寫入：其他情報區</option>
-                  <option value="interaction" ${item.recordType === 'interaction' ? 'selected' : ''}>寫入：互動紀錄區</option>
+                  <optgroup label="寫入紀錄區">
+                    <option value="intel" ${item.recordType === 'intel' ? 'selected' : ''}>寫入：其他情報區</option>
+                    <option value="interaction" ${item.recordType === 'interaction' ? 'selected' : ''}>寫入：互動紀錄區</option>
+                  </optgroup>
+                  <optgroup label="改為直接寫入人物欄位">${fieldMoveOptions}</optgroup>
                 </select>
                 <label class="checkbox-inline" style="font-size:0.78rem;">
                   <input type="checkbox" class="chk-intel-has-date" data-idx="${idx}" ${item.hasDate ? 'checked' : ''}>
@@ -2251,7 +2350,37 @@
 
     listEl.querySelectorAll('.sel-intel-type').forEach((sel) => {
       sel.addEventListener('change', () => {
-        res.extractedIntel[Number(sel.dataset.idx)].recordType = sel.value;
+        const idx = Number(sel.dataset.idx);
+        const val = sel.value;
+        if (val.startsWith('field:')) {
+          const fieldKey = val.slice(6);
+          const item = res.extractedIntel[idx];
+          if (!item) return;
+          const text = String(item.content || '').trim();
+          const rows = state.lineAnalyzer.profileFieldRows || [];
+          const existing = rows.find((r) => r.fieldKey === fieldKey);
+          if (existing) {
+            const cur = String(existing.value || '').trim();
+            if (text && !cur.includes(text)) {
+              existing.value = cur ? `${cur}\n${text}` : text;
+            }
+            existing.selected = true;
+          } else {
+            rows.push({
+              id: API.generateLocalId('pf'),
+              selected: true,
+              fieldKey,
+              value: text
+            });
+            state.lineAnalyzer.profileFieldRows = rows;
+          }
+          res.extractedIntel.splice(idx, 1);
+          renderLineProfileSuggestionsList();
+          renderLineExtractedIntelList();
+          showToast(`已歸位至「${LINE.PROFILE_FIELD_LABELS[fieldKey] || fieldKey}」欄位！`, 'success');
+        } else {
+          res.extractedIntel[idx].recordType = val;
+        }
       });
     });
 
@@ -2292,9 +2421,16 @@
       }));
 
     const profileUpdates = {};
-    (state.lineAnalyzer.selectedProfileSugKeys || []).forEach((key) => {
-      const val = String((res.profileSuggestions && res.profileSuggestions[key]) || '').trim();
-      if (val) profileUpdates[key] = val;
+    (state.lineAnalyzer.profileFieldRows || []).forEach((row) => {
+      if (!row || !row.selected || !row.fieldKey) return;
+      const val = String(row.value || '').trim();
+      if (!val) return;
+      const cur = String(profileUpdates[row.fieldKey] || '').trim();
+      if (!cur) {
+        profileUpdates[row.fieldKey] = val;
+      } else if (!cur.includes(val)) {
+        profileUpdates[row.fieldKey] = `${cur}\n${val}`;
+      }
     });
 
     return { selectedRecords, profileUpdates };
@@ -2356,10 +2492,14 @@
         profileUpdates
       });
       applyLineSyncToLocalState(personId, syncRes, profileUpdates);
+      const fieldCount = Object.keys(profileUpdates).length;
+      const recCount = syncRes.addedRecords.length;
+      const summaryParts = [];
+      if (fieldCount > 0) summaryParts.push(`更新 ${fieldCount} 個檔案欄位`);
+      if (recCount > 0) summaryParts.push(`新增 ${recCount} 筆紀錄`);
+      const summaryText = summaryParts.join('、') || '更新檔案';
       showToast(
-        syncRes.synced
-          ? `已寫入 ${syncRes.addedRecords.length} 筆情報並同步雲端！`
-          : `已寫入 ${syncRes.addedRecords.length} 筆情報至本地檔案！`,
+        syncRes.synced ? `已${summaryText}並同步雲端！` : `已${summaryText}至本地檔案！`,
         'success'
       );
       openPersonDossier(personId, 'view');
@@ -2371,12 +2511,11 @@
   }
 
   function openLineClassifyModal() {
-    const { selectedRecords } = gatherSelectedLineUpdates();
-    const res = state.lineAnalyzer.result || { profileSuggestions: {} };
-    const sug = res.profileSuggestions || {};
+    const { selectedRecords, profileUpdates } = gatherSelectedLineUpdates();
+    const sug = profileUpdates || {};
 
     if (selectedRecords.length === 0 && Object.keys(sug).length === 0) {
-      showToast('請至少勾選一筆要儲存的情報或先手動補充一條', 'warn');
+      showToast('請至少勾選一筆人物欄位更新或補充紀錄', 'warn');
       return;
     }
 
@@ -2473,7 +2612,12 @@
       });
       applyLineSyncToLocalState(personId, syncRes, finalUpdates);
       closeModal('modal-line-classify');
-      showToast('已成功歸類並寫入聯絡人檔案！', 'success');
+      const fieldCount = Object.keys(finalUpdates).length;
+      const recCount = syncRes.addedRecords.length;
+      const parts = [];
+      if (fieldCount > 0) parts.push(`寫入 ${fieldCount} 個檔案欄位`);
+      if (recCount > 0) parts.push(`新增 ${recCount} 筆紀錄`);
+      showToast(`已成功歸類並${parts.join('、') || '更新聯絡人檔案'}！`, 'success');
       openPersonDossier(personId, 'view');
     } catch (err) {
       showToast(err.message || '歸類失敗', 'error');
@@ -3367,7 +3511,10 @@
       state.lineAnalyzer.modeBSelectedPersonId = e.target.value;
       renderLineTargetBanner();
       updateLinePromptPreview();
-      if (state.lineAnalyzer.result) updateLineSaveButtonsVisibility();
+      if (state.lineAnalyzer.result) {
+        renderLineProfileSuggestionsList();
+        updateLineSaveButtonsVisibility();
+      }
     });
     $('btn-mode-b-quick-add-person').addEventListener('click', () => {
       openModal('modal-quick-add-person');
@@ -3422,6 +3569,24 @@
     $('btn-run-gemini-analysis').addEventListener('click', handleRunGeminiAnalysis);
     $('btn-copy-ai-prompt').addEventListener('click', handleCopyAiPrompt);
     $('btn-parse-manual-ai').addEventListener('click', handleParseManualAiOutput);
+
+    $('btn-line-add-profile-field').addEventListener('click', () => {
+      if (!state.lineAnalyzer.result) return;
+      const rows = state.lineAnalyzer.profileFieldRows || [];
+      const usedKeys = new Set(rows.map((r) => r.fieldKey));
+      const nextKey = LINE.PROFILE_SUGGESTION_KEYS.find((k) => !usedKeys.has(k)) || 'interests';
+      rows.push({
+        id: API.generateLocalId('pf'),
+        selected: true,
+        fieldKey: nextKey,
+        value: ''
+      });
+      state.lineAnalyzer.profileFieldRows = rows;
+      renderLineProfileSuggestionsList();
+      const textareas = $('line-result-profile-suggestions').querySelectorAll('.txt-profile-sug-value');
+      const lastTa = textareas[textareas.length - 1];
+      if (lastTa) lastTa.focus();
+    });
 
     $('btn-line-add-manual-intel').addEventListener('click', () => {
       if (!state.lineAnalyzer.result) return;
