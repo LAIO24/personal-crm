@@ -652,7 +652,7 @@
 
           <div class="graph-toolbar-group graph-toolbar-actions">
             <button type="button" id="btn-open-add-edge" class="btn btn-primary btn-sm">
-              🔗 新增連線
+              ＋ 新增連線
             </button>
             <button type="button" id="btn-graph-relayout" class="btn btn-outline btn-sm">
               ✨ 排版
@@ -672,13 +672,30 @@
             <p>尚無人物節點可顯示，請先於「人物清單」新增人物。</p>
           </div>
 
-          <div class="graph-hint-wrap">
-            <div id="graph-hint-popover" class="graph-hint-popover hidden">
-              可雙指縮放、拖曳節點位置；點擊「人物」查看摘要卡，點擊「連線標籤」可直接修改或刪除關係。紅框代表「⭐ 核心人脈」，紫框代表「摯友」。
+          <div class="graph-floating-controls" role="toolbar" aria-label="關係圖快速控制">
+            <button type="button" id="btn-graph-floating-fit" class="graph-float-btn" title="一鍵置中所有節點">
+              🎯 一鍵置中
+            </button>
+            <button type="button" id="btn-graph-toggle-isolated" class="graph-float-btn" aria-pressed="false" title="切換隱藏尚未連線的人物">
+              👁️ 隱藏無連線人物
+            </button>
+          </div>
+
+          <div id="graph-connect-banner" class="graph-connect-banner hidden" role="status">
+            <span id="graph-connect-banner-text">🔗 快捷連線模式：請點選「人物 A」</span>
+            <div class="graph-connect-banner-actions">
+              <button type="button" id="btn-graph-connect-manual" class="btn btn-outline btn-xs">手動選單</button>
+              <button type="button" id="btn-graph-connect-cancel" class="btn btn-ghost btn-xs">取消</button>
             </div>
+          </div>
+
+          <div class="graph-hint-wrap">
             <button type="button" id="btn-graph-hint-toggle" class="graph-hint-toggle-btn" aria-expanded="false">
               💡 提示
             </button>
+            <div id="graph-hint-popover" class="graph-hint-popover hidden">
+              點擊人物可「聚焦人際圈」與查看摘要卡，點背景空白處恢復全部顯示；按「＋ 新增連線」可依序點選兩人快捷建立關係，點擊連線標籤可直接編輯或刪除。紅框代表「⭐ 核心人脈」，紫框代表「摯友」。
+            </div>
           </div>
 
           <aside id="graph-node-card" class="graph-node-card hidden" aria-label="人物摘要卡">

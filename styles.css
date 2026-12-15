@@ -1384,17 +1384,17 @@ textarea.form-control {
 
 .graph-node-card {
   position: absolute;
-  top: 14px;
-  right: 14px;
-  z-index: 10;
-  width: 320px;
-  max-width: calc(100% - 28px);
-  max-height: calc(100% - 28px);
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 15;
+  width: min(520px, calc(100% - 20px));
+  max-height: 46%;
   overflow-y: auto;
   background: rgba(255, 255, 255, 0.98);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  padding: 16px;
+  padding: 12px 14px;
   box-shadow: var(--shadow-lg);
 }
 
@@ -1413,15 +1413,15 @@ textarea.form-control {
 
 .node-card-head {
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
-  margin-bottom: 10px;
-  padding-right: 24px;
+  margin-bottom: 8px;
+  padding-right: 26px;
 }
 
 .node-card-avatar {
-  width: 50px;
-  height: 50px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   overflow: hidden;
   display: flex;
@@ -1441,12 +1441,12 @@ textarea.form-control {
 
 .node-card-title-wrap h3 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1rem;
 }
 
 .node-card-nickname {
-  margin: 0 0 4px;
-  font-size: 0.82rem;
+  margin: 0 0 3px;
+  font-size: 0.8rem;
   color: var(--text-muted);
 }
 
@@ -1457,24 +1457,24 @@ textarea.form-control {
 }
 
 .node-card-meta {
-  font-size: 0.84rem;
+  font-size: 0.8rem;
   color: var(--text-secondary);
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .node-card-snippets {
   background: var(--surface-muted);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 8px 10px;
-  margin-bottom: 12px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .snippet-row {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
 }
 
 .snippet-label {
@@ -1487,7 +1487,7 @@ textarea.form-control {
 }
 
 .node-card-edges-wrap {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .node-card-edges-list {
@@ -2848,14 +2848,15 @@ textarea.form-control {
 
 .graph-hint-wrap {
   position: absolute;
-  left: 10px;
-  bottom: 10px;
-  z-index: 8;
+  left: 12px;
+  top: 12px;
+  bottom: auto;
+  z-index: 11;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  max-width: calc(100% - 20px);
+  max-width: calc(100% - 24px);
 }
 
 .graph-hint-toggle-btn {
@@ -2885,4 +2886,113 @@ textarea.form-control {
   box-shadow: var(--shadow-md);
   max-width: 320px;
   line-height: 1.45;
+}
+
+/* 右上角懸浮控制列 & 快捷連線提示橫幅 */
+.graph-floating-controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 12;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+  max-width: calc(100% - 104px);
+}
+
+.graph-float-btn {
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(6px);
+  color: var(--text);
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.graph-float-btn:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
+.graph-float-btn.is-active {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28);
+}
+
+.graph-float-btn.is-active:hover {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.graph-connect-banner {
+  position: absolute;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 14;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #ecfdf5;
+  border: 1.5px solid #10b981;
+  color: #065f46;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  box-shadow: var(--shadow-md);
+  max-width: calc(100% - 24px);
+}
+
+.graph-connect-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#btn-open-add-edge.is-connect-active {
+  background: #059669;
+  border-color: #059669;
+  color: #ffffff;
+}
+
+@media (max-width: 767px) {
+  .graph-floating-controls {
+    top: 8px;
+    right: 8px;
+    max-width: calc(100% - 88px);
+  }
+
+  .graph-hint-wrap {
+    top: 8px;
+    left: 8px;
+  }
+
+  .graph-float-btn {
+    padding: 5px 9px;
+    font-size: 0.74rem;
+  }
+
+  .graph-connect-banner {
+    top: 50px;
+    border-radius: var(--radius-md);
+    padding: 6px 10px;
+    font-size: 0.78rem;
+  }
+
+  .graph-node-card {
+    bottom: 8px;
+    width: calc(100% - 16px);
+    max-height: 48%;
+  }
 }

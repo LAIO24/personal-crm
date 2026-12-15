@@ -59,6 +59,11 @@
     selectedGraphPersonId: null,
     editingEdgeId: null,
     clusterMode: 'none',
+    hideIsolatedNodes: false,
+    graphConnectMode: {
+      active: false,
+      sourcePersonId: null
+    },
     selectedClusterColor: '#2563eb',
     addChipTrack: 'filter',
     cropState: {
@@ -259,6 +264,12 @@
   /* ==================== Navigation ==================== */
 
   function switchView(viewName) {
+    const prevView = state.currentView;
+    if (prevView === 'graph' && viewName !== 'graph') {
+      exitGraphConnectMode(true);
+      hideGraphNodeCard();
+    }
+
     state.currentView = viewName;
 
     document.querySelectorAll('.view-section').forEach((sec) => {
@@ -277,7 +288,13 @@
     } else if (viewName === 'dates') {
       renderDatesView();
     } else if (viewName === 'graph') {
-      renderGraphView(false);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (state.currentView === 'graph') {
+            renderGraphView(false);
+          }
+        });
+      });
     } else if (viewName === 'settings') {
       renderSettingsView();
     } else if (viewName === 'line') {
@@ -2849,8 +2866,117 @@
     select.value = state.clusterMode;
   }
 
+  function countIsolatedPersons() {
+    const validIds = new Set(state.persons.map((p) => p.personId));
+    const connected = new Set();
+    state.edges.forEach((e) => {
+      if (
+        e &&
+        validIds.has(e.sourcePersonId) &&
+        validIds.has(e.targetPersonId) &&
+        e.sourcePersonId !== e.targetPersonId
+      ) {
+        connected.add(e.sourcePersonId);
+        connected.add(e.targetPersonId);
+      }
+    });
+    return state.persons.filter((p) => !connected.has(p.personId)).length;
+  }
+
+  function syncGraphFloatingControlsUI() {
+    const toggleBtn = $('btn-graph-toggle-isolated');
+    if (!toggleBtn) return;
+    const isHidden = Boolean(state.hideIsolatedNodes);
+    const isolatedCount = countIsolatedPersons();
+    toggleBtn.classList.toggle('is-active', isHidden);
+    toggleBtn.setAttribute('aria-pressed', String(isHidden));
+    toggleBtn.textContent = isHidden
+      ? `👁️ 已隱藏無連線 (${isolatedCount})`
+      : '👁️ 隱藏無連線人物';
+  }
+
+  function enterGraphConnectMode() {
+    if (state.persons.length < 2) {
+      showToast('至少需要 2 位人物才能建立關係連線', 'warn');
+      return;
+    }
+
+    const isolatedCount = countIsolatedPersons();
+    const visibleCount = state.hideIsolatedNodes
+      ? state.persons.length - isolatedCount
+      : state.persons.length;
+
+    if (state.hideIsolatedNodes && visibleCount < 2) {
+      state.hideIsolatedNodes = false;
+      renderGraphView(false);
+      showToast('已暫時顯示所有人物以方便點選連線對象', 'info');
+    }
+
+    hideGraphNodeCard();
+    state.graphConnectMode = { active: true, sourcePersonId: null };
+
+    const addBtn = $('btn-open-add-edge');
+    if (addBtn) {
+      addBtn.classList.add('is-connect-active');
+      addBtn.textContent = '✕ 結束連線';
+    }
+    const banner = $('graph-connect-banner');
+    const bannerText = $('graph-connect-banner-text');
+    if (banner && bannerText) {
+      bannerText.textContent = '🔗 快捷連線模式：請點選「人物 A」';
+      banner.classList.remove('hidden');
+    }
+  }
+
+  function exitGraphConnectMode(silent) {
+    const wasActive = state.graphConnectMode && state.graphConnectMode.active;
+    state.graphConnectMode = { active: false, sourcePersonId: null };
+    if (typeof GRAPH.setConnectSource === 'function') {
+      GRAPH.setConnectSource(null);
+    }
+
+    const addBtn = $('btn-open-add-edge');
+    if (addBtn) {
+      addBtn.classList.remove('is-connect-active');
+      addBtn.textContent = '＋ 新增連線';
+    }
+    const banner = $('graph-connect-banner');
+    if (banner) {
+      banner.classList.add('hidden');
+    }
+
+    if (wasActive && !silent) {
+      showToast('已結束快捷連線模式', 'info');
+    }
+  }
+
+  function handleGraphConnectNodeTap(personId) {
+    const person = state.persons.find((p) => p.personId === personId);
+    if (!person) return;
+
+    if (!state.graphConnectMode.sourcePersonId) {
+      state.graphConnectMode.sourcePersonId = personId;
+      GRAPH.setConnectSource(personId);
+      const bannerText = $('graph-connect-banner-text');
+      if (bannerText) {
+        bannerText.textContent = `🔗 已選「${person.name}」，請再點選「人物 B」建立關係…`;
+      }
+      return;
+    }
+
+    if (state.graphConnectMode.sourcePersonId === personId) {
+      showToast('請點選另一位不同的人物作為「人物 B」', 'warn');
+      return;
+    }
+
+    const sourcePersonId = state.graphConnectMode.sourcePersonId;
+    exitGraphConnectMode(true);
+    openEdgeModal({ sourcePersonId, targetPersonId: personId });
+  }
+
   function renderGraphView(forceLayout) {
     refreshGraphClusterDropdown();
+    syncGraphFloatingControlsUI();
     GRAPH.render({
       persons: state.persons,
       edges: state.edges,
@@ -2859,11 +2985,27 @@
       customClusters: state.customClusters,
       savedPositions: state.graphPositions,
       forceLayout,
+      hideIsolated: state.hideIsolatedNodes,
       callbacks: {
-        onNodeTap: (personId) => showGraphNodeCard(personId),
-        onEdgeTap: (edgeId) => openEdgeModal({ edgeId }),
+        onNodeTap: (personId) => {
+          if (state.graphConnectMode && state.graphConnectMode.active) {
+            handleGraphConnectNodeTap(personId);
+          } else {
+            showGraphNodeCard(personId);
+          }
+        },
+        onEdgeTap: (edgeId) => {
+          if (state.graphConnectMode && state.graphConnectMode.active) {
+            exitGraphConnectMode(true);
+          }
+          openEdgeModal({ edgeId });
+        },
         onBackgroundTap: () => {
-          hideGraphNodeCard();
+          if (state.graphConnectMode && state.graphConnectMode.active) {
+            exitGraphConnectMode(false);
+          } else {
+            hideGraphNodeCard();
+          }
           $('graph-hint-popover').classList.add('hidden');
           $('btn-graph-hint-toggle').setAttribute('aria-expanded', 'false');
         },
@@ -2873,13 +3015,25 @@
         }
       }
     });
-    setTimeout(() => GRAPH.resize(), 40);
+
+    if (state.graphConnectMode && state.graphConnectMode.active && state.graphConnectMode.sourcePersonId) {
+      GRAPH.setConnectSource(state.graphConnectMode.sourcePersonId);
+    } else if (state.selectedGraphPersonId) {
+      if (GRAPH.hasVisibleNode(state.selectedGraphPersonId)) {
+        GRAPH.focusPerson(state.selectedGraphPersonId);
+      } else {
+        hideGraphNodeCard();
+      }
+    }
+
+    requestAnimationFrame(() => GRAPH.resize());
   }
 
   function showGraphNodeCard(personId) {
     const person = state.persons.find((p) => p.personId === personId);
     if (!person) return;
     state.selectedGraphPersonId = personId;
+    GRAPH.focusPerson(personId);
 
     const isBestFriend = isPersonBestFriend(person);
     const isCore = isPersonCore(person);
@@ -2938,6 +3092,7 @@
 
   function hideGraphNodeCard() {
     state.selectedGraphPersonId = null;
+    GRAPH.clearFocus();
     $('graph-node-card').classList.add('hidden');
   }
 
@@ -2965,8 +3120,12 @@
     } else {
       $('edge-modal-title').textContent = '新增人物關係連線';
       const defaultSource = (opts && opts.sourcePersonId) || state.persons[0].personId;
+      const preferredTarget = opts && opts.targetPersonId;
       const defaultTarget =
-        state.persons.find((p) => p.personId !== defaultSource)?.personId || state.persons[0].personId;
+        preferredTarget && preferredTarget !== defaultSource
+          ? preferredTarget
+          : state.persons.find((p) => p.personId !== defaultSource)?.personId ||
+            state.persons[0].personId;
       $('edge-source-select').value = defaultSource;
       $('edge-target-select').value = defaultTarget;
       $('edge-label-input').value = '';
@@ -2975,6 +3134,9 @@
 
     syncPresetPillsActive($('edge-label-input').value);
     openModal('modal-edge');
+    if (opts && opts.sourcePersonId && opts.targetPersonId) {
+      setTimeout(() => $('edge-label-input').focus(), 40);
+    }
   }
 
   function syncPresetPillsActive(labelVal) {
@@ -3622,9 +3784,25 @@
       renderCustomClustersModalList();
       openModal('modal-custom-cluster');
     });
-    $('btn-open-add-edge').addEventListener('click', () => openEdgeModal({}));
+    $('btn-open-add-edge').addEventListener('click', () => {
+      if (state.graphConnectMode && state.graphConnectMode.active) {
+        exitGraphConnectMode(false);
+      } else {
+        enterGraphConnectMode();
+      }
+    });
     $('btn-graph-relayout').addEventListener('click', () => GRAPH.relayout());
-    $('btn-graph-fit').addEventListener('click', () => GRAPH.fit());
+    $('btn-graph-fit').addEventListener('click', () => GRAPH.fit(true));
+    $('btn-graph-floating-fit').addEventListener('click', () => GRAPH.fit(true));
+    $('btn-graph-toggle-isolated').addEventListener('click', () => {
+      state.hideIsolatedNodes = !state.hideIsolatedNodes;
+      renderGraphView(false);
+    });
+    $('btn-graph-connect-cancel').addEventListener('click', () => exitGraphConnectMode(false));
+    $('btn-graph-connect-manual').addEventListener('click', () => {
+      exitGraphConnectMode(true);
+      openEdgeModal({});
+    });
     $('btn-graph-zoom-in').addEventListener('click', () => GRAPH.zoomBy(1.25));
     $('btn-graph-zoom-out').addEventListener('click', () => GRAPH.zoomBy(0.8));
     $('btn-graph-hint-toggle').addEventListener('click', () => {
