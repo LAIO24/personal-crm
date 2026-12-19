@@ -17,6 +17,7 @@
   <script src="./api.js" defer></script>
   <script src="./graph.js" defer></script>
   <script src="./line-analyzer.js" defer></script>
+  <script src="./json-importer.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -100,6 +101,9 @@
               <option value="closeness">親近程度優先</option>
               <option value="name">姓名筆畫 / 字母</option>
             </select>
+            <button type="button" id="btn-home-import-json" class="btn btn-outline">
+              📥 貼上情報匯入
+            </button>
             <button type="button" id="btn-new-person" class="btn btn-primary">
               ＋ 新增人物
             </button>
@@ -162,6 +166,9 @@
           <div class="person-top-actions">
             <button type="button" id="btn-line-analyze" class="btn btn-line btn-sm">
               💬 對話分析
+            </button>
+            <button type="button" id="btn-person-import-json" class="btn btn-outline btn-sm">
+              📥 貼上 JSON 補齊此人
             </button>
             <button type="button" id="btn-enter-person-edit" class="btn btn-primary btn-sm">
               ✏️ 編輯檔案
@@ -1294,6 +1301,87 @@
           <div class="btn-row" style="justify-content:flex-end;margin-top:14px;">
             <button type="button" class="btn btn-ghost" data-close-modal="modal-line-classify">取消</button>
             <button type="button" id="btn-confirm-classify-new" class="btn btn-line">建立新人物並寫入情報</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: 貼上外部 AI JSON（crm_import_v1）匯入與智慧合併 -->
+  <div id="modal-json-import" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-json-import-title">
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <h3 id="modal-json-import-title">📥 貼上外部 AI JSON 匯入（crm_import_v1）</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-json-import" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <!-- Step 1: 貼上 JSON -->
+        <div id="json-import-step-input">
+          <div id="json-import-lock-banner" class="status-callout hidden" style="margin-bottom:10px;"></div>
+          <div class="form-group">
+            <label for="json-import-textarea">直接貼上整段 AI 回覆（自動擷取 <code>```json ... ```</code> 或最外層 <code>{ ... }</code>）</label>
+            <textarea
+              id="json-import-textarea"
+              class="form-control code-textarea"
+              rows="11"
+              placeholder='可直接連同 AI 的前後文字摘要一起貼上，例如：&#10;```json&#10;{&#10;  "schema": "crm_import_v1",&#10;  "person": { "name": "王小明", "company": "台積電", "foodLikesDislikes": "不吃香菜" },&#10;  "customDates": [{ "dateStr": "05-20", "label": "結婚紀念日" }],&#10;  "relations": [{ "targetName": "林小華", "relationLabel": "同事" }],&#10;  "records": [{ "recordType": "interaction", "dateStr": "2026-12-19", "content": "一起吃午餐聊近況" }]&#10;}&#10;```'
+            ></textarea>
+          </div>
+          <div id="json-import-error" class="status-callout is-error hidden" style="margin-top:10px;"></div>
+          <div class="btn-row" style="justify-content:flex-end;margin-top:14px;">
+            <button type="button" class="btn btn-ghost" data-close-modal="modal-json-import">取消</button>
+            <button type="button" id="btn-json-import-parse" class="btn btn-primary">🪄 解析並預覽合併</button>
+          </div>
+        </div>
+
+        <!-- Step 2: 智慧預覽與安全合併 -->
+        <div id="json-import-step-preview" class="hidden">
+          <div id="json-import-target-box" class="json-import-target-box">
+            <div id="json-import-match-notice" class="json-import-match-notice hidden"></div>
+            <div id="json-import-mode-tabs" class="track-switch-tabs" style="margin-bottom:8px;">
+              <button type="button" id="tab-import-mode-update" class="track-tab is-filter is-active">
+                👤 更新既有人物
+              </button>
+              <button type="button" id="tab-import-mode-create" class="track-tab is-keyword">
+                ✨ 建立新聯絡人
+              </button>
+            </div>
+            <div id="json-import-target-select-wrap" class="form-group">
+              <label for="json-import-target-select">目標既有人物</label>
+              <select id="json-import-target-select" class="form-control"></select>
+            </div>
+            <div id="json-import-new-name-wrap" class="form-group hidden">
+              <label for="json-import-new-name">新聯絡人姓名 <span class="required">*</span></label>
+              <input type="text" id="json-import-new-name" class="form-control" placeholder="若 JSON 未填寫姓名，請於此輸入">
+            </div>
+          </div>
+
+          <div id="json-import-fields-wrap" class="json-import-section hidden">
+            <h4 class="json-import-section-title">🗂️ 人物檔案欄位（已有不同內容者預設不覆蓋）</h4>
+            <div id="json-import-fields-list" class="json-import-list"></div>
+          </div>
+
+          <div id="json-import-dates-wrap" class="json-import-section hidden">
+            <h4 class="json-import-section-title">📅 自訂重要日期（合併至 customDatesJson，自動去重）</h4>
+            <div id="json-import-dates-list" class="json-import-list"></div>
+          </div>
+
+          <div id="json-import-relations-wrap" class="json-import-section hidden">
+            <h4 class="json-import-section-title">🔗 關係連線（僅比對成功者建立連線）</h4>
+            <div id="json-import-relations-list" class="json-import-list"></div>
+          </div>
+
+          <div id="json-import-records-wrap" class="json-import-section hidden">
+            <h4 class="json-import-section-title">📝 互動與情報紀錄（自動跳過相同日期＋內容）</h4>
+            <div id="json-import-records-list" class="json-import-list"></div>
+          </div>
+
+          <div class="btn-row" style="justify-content:space-between;margin-top:16px;">
+            <button type="button" id="btn-json-import-back" class="btn btn-outline btn-sm">← 返回修改 JSON</button>
+            <div class="btn-row">
+              <button type="button" class="btn btn-ghost" data-close-modal="modal-json-import">取消</button>
+              <button type="button" id="btn-json-import-apply" class="btn btn-primary">💾 確認安全寫入</button>
+            </div>
           </div>
         </div>
       </div>

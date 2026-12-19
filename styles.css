@@ -2996,3 +2996,124 @@ textarea.form-control {
     max-height: 48%;
   }
 }
+
+/* ==================== 外部 AI JSON 匯入（crm_import_v1）預覽視窗 ==================== */
+.home-toolbar .toolbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.json-import-target-box {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin-bottom: 14px;
+}
+
+.json-import-match-notice {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+.json-import-match-notice.is-matched {
+  color: #1d4ed8;
+}
+
+.json-import-match-notice.is-locked {
+  color: #065f46;
+}
+
+.json-import-section {
+  margin-top: 14px;
+}
+
+.json-import-section-title {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.json-import-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.json-import-row {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.json-import-row.is-conflict {
+  background: #fffbeb;
+  border-color: #fcd34d;
+}
+
+.json-import-row.is-muted {
+  background: var(--surface-muted);
+  opacity: 0.78;
+}
+
+.json-import-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.84rem;
+}
+
+.json-import-diff-old {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.json-import-bool-val {
+  font-size: 0.82rem;
+  color: var(--text);
+}
+
+.json-import-rec-content {
+  font-size: 0.83rem;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.json-import-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.json-import-badge.is-fill {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.json-import-badge.is-conflict {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.json-import-badge.is-same {
+  background: #e2e8f0;
+  color: #475569;
+}

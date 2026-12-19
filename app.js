@@ -4,6 +4,7 @@
   const API = global.CRM_API;
   const GRAPH = global.CRM_GRAPH;
   const LINE = global.CRM_LINE;
+  const IMPORTER = global.CRM_IMPORT;
 
   const CLOSENESS_ORDER = {
     摯友: 1,
@@ -86,6 +87,15 @@
       profileFieldRows: [],
       classifyTab: 'existing',
       classifySelectedPersonId: null
+    },
+    jsonImport: {
+      entryMode: 'home', // 'home' | 'person'
+      lockedPersonId: null,
+      targetMode: 'create', // 'update' | 'create'
+      selectedPersonId: '',
+      parsed: null,
+      plan: null,
+      matchReason: ''
     }
   };
 
@@ -1150,6 +1160,7 @@
 
     const hideExtra = isEdit && state.isCreatingNewPerson;
     $('btn-line-analyze').classList.toggle('hidden', hideExtra);
+    $('btn-person-import-json').classList.toggle('hidden', hideExtra);
     $('btn-duplicate-person').classList.toggle('hidden', hideExtra);
     $('btn-delete-person').classList.toggle('hidden', hideExtra);
 
@@ -3880,7 +3891,521 @@
       e.target.value = '';
     });
 
+    // External AI JSON Import (crm_import_v1)
+    $('btn-home-import-json').addEventListener('click', () =>
+      openJsonImportModal({ mode: 'home' })
+    );
+    $('btn-person-import-json').addEventListener('click', () => {
+      if (!state.editingPersonId || state.isCreatingNewPerson) {
+        showToast('請先儲存此人物檔案後再匯入補齊', 'warn');
+        return;
+      }
+      openJsonImportModal({ mode: 'person', personId: state.editingPersonId });
+    });
+    $('btn-json-import-parse').addEventListener('click', handleParseJsonImport);
+    $('btn-json-import-back').addEventListener('click', () => {
+      $('json-import-step-preview').classList.add('hidden');
+      $('json-import-step-input').classList.remove('hidden');
+      $('json-import-textarea').focus();
+    });
+    $('btn-json-import-apply').addEventListener('click', handleApplyJsonImport);
+    $('tab-import-mode-update').addEventListener('click', () => {
+      if (state.persons.length === 0) {
+        showToast('目前尚無既有人物，請使用「建立新聯絡人」', 'warn');
+        return;
+      }
+      state.jsonImport.targetMode = 'update';
+      if (!state.jsonImport.selectedPersonId) {
+        state.jsonImport.selectedPersonId = state.persons[0].personId;
+      }
+      rebuildJsonImportPlan();
+    });
+    $('tab-import-mode-create').addEventListener('click', () => {
+      state.jsonImport.targetMode = 'create';
+      rebuildJsonImportPlan();
+    });
+    $('json-import-target-select').addEventListener('change', (e) => {
+      state.jsonImport.selectedPersonId = e.target.value;
+      if (state.jsonImport.targetMode === 'update') {
+        rebuildJsonImportPlan();
+      }
+    });
+
     setupCropperEvents();
+  }
+
+  /* ==================== External AI JSON Import (crm_import_v1) ==================== */
+
+  function openJsonImportModal(opts) {
+    const mode = opts && opts.mode === 'person' && opts.personId ? 'person' : 'home';
+    state.jsonImport = {
+      entryMode: mode,
+      lockedPersonId: mode === 'person' ? opts.personId : null,
+      targetMode: mode === 'person' ? 'update' : 'create',
+      selectedPersonId: mode === 'person' ? opts.personId : '',
+      parsed: null,
+      plan: null,
+      matchReason: ''
+    };
+
+    $('json-import-textarea').value = '';
+    $('json-import-error').textContent = '';
+    $('json-import-error').classList.add('hidden');
+    $('json-import-step-input').classList.remove('hidden');
+    $('json-import-step-preview').classList.add('hidden');
+
+    const lockBanner = $('json-import-lock-banner');
+    if (mode === 'person') {
+      const p = state.persons.find((x) => x.personId === opts.personId);
+      lockBanner.textContent = `🔒 目前鎖定對象：${p ? p.name : '此人物'}（本次匯入將安全補齊此人的空白欄位、合併日期／紀錄，不覆蓋既有內容）`;
+      lockBanner.classList.remove('hidden');
+    } else {
+      lockBanner.textContent = '';
+      lockBanner.classList.add('hidden');
+    }
+
+    openModal('modal-json-import');
+    setTimeout(() => $('json-import-textarea').focus(), 40);
+  }
+
+  function handleParseJsonImport() {
+    const raw = $('json-import-textarea').value;
+    const errBox = $('json-import-error');
+    errBox.classList.add('hidden');
+    errBox.textContent = '';
+
+    let parsed;
+    try {
+      parsed = IMPORTER.parseCrmImportPayload(raw);
+    } catch (err) {
+      errBox.textContent = err.message || 'JSON 解析失敗，請確認格式是否正確。';
+      errBox.classList.remove('hidden');
+      return;
+    }
+
+    state.jsonImport.parsed = parsed;
+    state.jsonImport.matchReason = '';
+
+    if (state.jsonImport.entryMode === 'person' && state.jsonImport.lockedPersonId) {
+      state.jsonImport.targetMode = 'update';
+      state.jsonImport.selectedPersonId = state.jsonImport.lockedPersonId;
+    } else {
+      const match = IMPORTER.findMatchingPerson(parsed, state.persons);
+      if (match) {
+        state.jsonImport.targetMode = 'update';
+        state.jsonImport.selectedPersonId = match.person.personId;
+        state.jsonImport.matchReason = match.matchReason;
+      } else {
+        state.jsonImport.targetMode = 'create';
+        state.jsonImport.selectedPersonId = state.persons[0] ? state.persons[0].personId : '';
+      }
+    }
+
+    rebuildJsonImportPlan();
+    $('json-import-step-input').classList.add('hidden');
+    $('json-import-step-preview').classList.remove('hidden');
+  }
+
+  function rebuildJsonImportPlan() {
+    const { entryMode, lockedPersonId, targetMode, selectedPersonId, parsed } = state.jsonImport;
+    if (!parsed) return;
+
+    const resolvedPid = entryMode === 'person' ? lockedPersonId : selectedPersonId;
+    const targetPerson =
+      targetMode === 'update' && resolvedPid
+        ? state.persons.find((p) => p.personId === resolvedPid) || null
+        : null;
+
+    state.jsonImport.plan = IMPORTER.buildMergePlan(
+      parsed,
+      targetPerson,
+      state.persons,
+      state.edges,
+      state.records
+    );
+    renderJsonImportPreview(targetPerson);
+  }
+
+  function renderJsonImportPreview(targetPerson) {
+    const { entryMode, targetMode, parsed, plan, matchReason } = state.jsonImport;
+    if (!parsed || !plan) return;
+
+    const isLocked = entryMode === 'person';
+    const isUpdate = targetMode === 'update' && Boolean(targetPerson);
+
+    const matchNotice = $('json-import-match-notice');
+    if (isLocked && targetPerson) {
+      matchNotice.textContent = `🔒 鎖定更新對象：${targetPerson.name}`;
+      matchNotice.className = 'json-import-match-notice is-locked';
+    } else if (matchReason) {
+      matchNotice.textContent = `🎯 自動比對到既有人物（${matchReason}），您也可切換「建立新聯絡人」`;
+      matchNotice.className = 'json-import-match-notice is-matched';
+    } else if (state.persons.length > 0) {
+      matchNotice.textContent = '未自動比對到同名／同暱稱聯絡人，預設建立新聯絡人（也可切換更新既有人物）';
+      matchNotice.className = 'json-import-match-notice';
+    } else {
+      matchNotice.textContent = '目前清單尚無聯絡人，將建立第一位新聯絡人';
+      matchNotice.className = 'json-import-match-notice';
+    }
+
+    $('json-import-mode-tabs').classList.toggle('hidden', isLocked);
+    $('tab-import-mode-update').classList.toggle('is-active', targetMode === 'update');
+    $('tab-import-mode-create').classList.toggle('is-active', targetMode === 'create');
+
+    const selWrap = $('json-import-target-select-wrap');
+    const sel = $('json-import-target-select');
+    selWrap.classList.toggle('hidden', isLocked || targetMode !== 'update');
+    if (!isLocked) {
+      sel.innerHTML = state.persons
+        .map(
+          (p) =>
+            `<option value="${escapeHtml(p.personId)}">${escapeHtml(p.name)}${
+              p.nickname ? ` (${escapeHtml(p.nickname)})` : ''
+            }</option>`
+        )
+        .join('');
+      if (state.jsonImport.selectedPersonId) {
+        sel.value = state.jsonImport.selectedPersonId;
+      }
+    }
+
+    const newNameWrap = $('json-import-new-name-wrap');
+    newNameWrap.classList.toggle('hidden', isLocked || targetMode !== 'create');
+    if (!isLocked && targetMode === 'create') {
+      const inpName = $('json-import-new-name');
+      if (!inpName.value.trim() && parsed.personFields.name) {
+        inpName.value = parsed.personFields.name;
+      }
+    }
+
+    // 1. 人物檔案欄位逐欄預覽
+    const fieldsWrap = $('json-import-fields-wrap');
+    const fieldsList = $('json-import-fields-list');
+    if (plan.fields.length === 0) {
+      fieldsWrap.classList.add('hidden');
+      fieldsList.innerHTML = '';
+    } else {
+      fieldsWrap.classList.remove('hidden');
+      fieldsList.innerHTML = plan.fields
+        .map((f, idx) => {
+          const valDisplay = f.isBoolean ? (f.incomingVal ? '是' : '否') : f.incomingVal;
+          const statusBadge =
+            f.status === 'fill'
+              ? '<span class="json-import-badge is-fill">空白 → 直接填入</span>'
+              : f.status === 'same'
+              ? '<span class="json-import-badge is-same">內容已存在</span>'
+              : '<span class="json-import-badge is-conflict">已有不同內容</span>';
+
+          let actionSelectHtml = '';
+          if (f.status === 'conflict') {
+            actionSelectHtml = `
+              <select class="select-control select-sm sel-import-field-action" data-f-idx="${idx}" style="padding:3px 8px;font-size:0.78rem;">
+                ${f.appendable ? `<option value="append" ${f.action === 'append' ? 'selected' : ''}>附加在後（${f.joiner === '\n' ? '換行' : '／'}）</option>` : ''}
+                <option value="overwrite" ${f.action === 'overwrite' ? 'selected' : ''}>覆蓋原值</option>
+                <option value="skip" ${f.action === 'skip' ? 'selected' : ''}>略過不變更</option>
+              </select>
+            `;
+          }
+
+          const oldHtml =
+            isUpdate && f.existingVal
+              ? `<div class="json-import-diff-old">原有內容：${escapeHtml(f.existingVal)}</div>`
+              : '';
+
+          const inputHtml = f.isBoolean
+            ? `<div class="json-import-bool-val">匯入值：<strong>${valDisplay}</strong></div>`
+            : `<textarea class="form-control txt-import-field-val" data-f-idx="${idx}" rows="${valDisplay.length > 36 ? 2 : 1}">${escapeHtml(valDisplay)}</textarea>`;
+
+          return `
+            <div class="json-import-row ${f.status === 'conflict' ? 'is-conflict' : ''} ${f.status === 'same' ? 'is-muted' : ''}">
+              <div class="json-import-row-head">
+                <label class="checkbox-inline">
+                  <input type="checkbox" class="chk-import-field" data-f-idx="${idx}" ${f.checked ? 'checked' : ''}>
+                  <strong>${escapeHtml(f.label)}</strong>
+                </label>
+                <div class="btn-row">
+                  ${statusBadge}
+                  ${actionSelectHtml}
+                </div>
+              </div>
+              ${oldHtml}
+              ${inputHtml}
+            </div>
+          `;
+        })
+        .join('');
+
+      fieldsList.querySelectorAll('.chk-import-field').forEach((chk) => {
+        chk.addEventListener('change', () => {
+          const f = plan.fields[Number(chk.dataset.fIdx)];
+          if (!f) return;
+          f.checked = chk.checked;
+          if (!chk.checked) {
+            f.action = 'skip';
+          } else if (f.action === 'skip') {
+            f.action = f.status === 'fill' ? 'fill' : f.appendable ? 'append' : 'overwrite';
+          }
+          renderJsonImportPreview(targetPerson);
+        });
+      });
+
+      fieldsList.querySelectorAll('.sel-import-field-action').forEach((sel) => {
+        sel.addEventListener('change', () => {
+          const f = plan.fields[Number(sel.dataset.fIdx)];
+          if (!f) return;
+          f.action = sel.value;
+          f.checked = sel.value !== 'skip';
+          renderJsonImportPreview(targetPerson);
+        });
+      });
+
+      fieldsList.querySelectorAll('.txt-import-field-val').forEach((ta) => {
+        ta.addEventListener('input', () => {
+          const f = plan.fields[Number(ta.dataset.fIdx)];
+          if (f) f.incomingVal = ta.value;
+        });
+      });
+    }
+
+    // 2. customDates
+    const datesWrap = $('json-import-dates-wrap');
+    const datesList = $('json-import-dates-list');
+    if (plan.customDates.length === 0) {
+      datesWrap.classList.add('hidden');
+      datesList.innerHTML = '';
+    } else {
+      datesWrap.classList.remove('hidden');
+      datesList.innerHTML = plan.customDates
+        .map(
+          (d, idx) => `
+            <div class="json-import-row ${d.isDuplicate ? 'is-muted' : ''}">
+              <div class="json-import-row-head">
+                <label class="checkbox-inline">
+                  <input type="checkbox" class="chk-import-date" data-d-idx="${idx}" ${d.checked ? 'checked' : ''} ${d.isDuplicate ? 'disabled' : ''}>
+                  <span><strong>${escapeHtml(d.dateStr || '未指定日期')}</strong>${d.label ? ` — ${escapeHtml(d.label)}` : ''}</span>
+                </label>
+                ${
+                  d.isDuplicate
+                    ? '<span class="json-import-badge is-same">重複已略過</span>'
+                    : `<span class="json-import-badge is-fill">${d.hasYear ? '年-月-日' : '僅月-日'}</span>`
+                }
+              </div>
+            </div>
+          `
+        )
+        .join('');
+
+      datesList.querySelectorAll('.chk-import-date').forEach((chk) => {
+        chk.addEventListener('change', () => {
+          plan.customDates[Number(chk.dataset.dIdx)].checked = chk.checked;
+        });
+      });
+    }
+
+    // 3. relations
+    const relWrap = $('json-import-relations-wrap');
+    const relList = $('json-import-relations-list');
+    if (plan.relations.length === 0) {
+      relWrap.classList.add('hidden');
+      relList.innerHTML = '';
+    } else {
+      relWrap.classList.remove('hidden');
+      relList.innerHTML = plan.relations
+        .map((rel, idx) => {
+          if (rel.status === 'missing') {
+            return `
+              <div class="json-import-row is-muted">
+                <div class="json-import-row-head">
+                  <span style="color:var(--text-muted);">🔗 ${escapeHtml(rel.targetName)}（${escapeHtml(rel.relationLabel)}）</span>
+                  <span class="json-import-badge is-same">尚未建立該人物，略過連線</span>
+                </div>
+              </div>
+            `;
+          }
+          return `
+            <div class="json-import-row ${rel.isDuplicate ? 'is-muted' : ''}">
+              <div class="json-import-row-head">
+                <label class="checkbox-inline">
+                  <input type="checkbox" class="chk-import-rel" data-r-idx="${idx}" ${rel.checked ? 'checked' : ''} ${rel.isDuplicate ? 'disabled' : ''}>
+                  <span>🔗 與 <strong>${escapeHtml(rel.matchedPerson.name)}</strong> 建立關係「<strong>${escapeHtml(rel.relationLabel)}</strong>」</span>
+                </label>
+                ${
+                  rel.isDuplicate
+                    ? '<span class="json-import-badge is-same">已存在相同連線</span>'
+                    : '<span class="json-import-badge is-fill">將建立連線</span>'
+                }
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      relList.querySelectorAll('.chk-import-rel').forEach((chk) => {
+        chk.addEventListener('change', () => {
+          plan.relations[Number(chk.dataset.rIdx)].checked = chk.checked;
+        });
+      });
+    }
+
+    // 4. records
+    const recWrap = $('json-import-records-wrap');
+    const recList = $('json-import-records-list');
+    if (plan.records.length === 0) {
+      recWrap.classList.add('hidden');
+      recList.innerHTML = '';
+    } else {
+      recWrap.classList.remove('hidden');
+      recList.innerHTML = plan.records
+        .map(
+          (rec, idx) => `
+            <div class="json-import-row ${rec.isDuplicate ? 'is-muted' : ''}">
+              <div class="json-import-row-head">
+                <label class="checkbox-inline">
+                  <input type="checkbox" class="chk-import-rec" data-rec-idx="${idx}" ${rec.checked ? 'checked' : ''} ${rec.isDuplicate ? 'disabled' : ''}>
+                  <span>${rec.recordType === 'interaction' ? '💬 互動紀錄' : '📝 其他情報'}${rec.hasDate && rec.dateStr ? `（${escapeHtml(rec.dateStr)}）` : ''}</span>
+                </label>
+                ${
+                  rec.isDuplicate
+                    ? '<span class="json-import-badge is-same">重複已略過</span>'
+                    : '<span class="json-import-badge is-fill">將新增紀錄</span>'
+                }
+              </div>
+              <div class="json-import-rec-content">${escapeHtml(rec.content)}</div>
+            </div>
+          `
+        )
+        .join('');
+
+      recList.querySelectorAll('.chk-import-rec').forEach((chk) => {
+        chk.addEventListener('change', () => {
+          plan.records[Number(chk.dataset.recIdx)].checked = chk.checked;
+        });
+      });
+    }
+  }
+
+  async function handleApplyJsonImport() {
+    const { entryMode, lockedPersonId, targetMode, selectedPersonId, parsed, plan } =
+      state.jsonImport;
+    if (!parsed || !plan) return;
+
+    const isUpdate =
+      entryMode === 'person' ? Boolean(lockedPersonId) : targetMode === 'update' && Boolean(selectedPersonId);
+    const existingPerson = isUpdate
+      ? state.persons.find((p) => p.personId === (entryMode === 'person' ? lockedPersonId : selectedPersonId))
+      : null;
+
+    const basePerson = existingPerson
+      ? { ...existingPerson }
+      : API.normalizePerson({
+          personId: API.generateLocalId('p'),
+          name: $('json-import-new-name').value.trim() || parsed.personFields.name || '',
+          closeness: '一般朋友',
+          updatedAt: API.getTodayDateStr()
+        });
+
+    const todayStr = API.getTodayDateStr();
+    const {
+      mergedPerson,
+      recordsToCreate,
+      relationsToCreate,
+      updatedFieldCount,
+      addedDatesCount
+    } = IMPORTER.applyMergePlanToPerson(basePerson, plan, todayStr, API.generateLocalId);
+
+    if (!isUpdate) {
+      const finalName = String(mergedPerson.name || '').trim() || $('json-import-new-name').value.trim();
+      if (!finalName) {
+        showToast('請輸入新聯絡人姓名', 'warn');
+        $('json-import-new-name').focus();
+        return;
+      }
+      mergedPerson.name = finalName;
+    }
+
+    if (
+      isUpdate &&
+      updatedFieldCount === 0 &&
+      addedDatesCount === 0 &&
+      recordsToCreate.length === 0 &&
+      relationsToCreate.length === 0
+    ) {
+      showToast('沒有勾選任何需要寫入的變更項目', 'warn');
+      return;
+    }
+
+    const btn = $('btn-json-import-apply');
+    btn.disabled = true;
+
+    try {
+      const normalizedPerson = API.normalizePerson({ ...mergedPerson, updatedAt: todayStr });
+      const personRes = await API.savePerson(normalizedPerson);
+      const savedPerson = personRes.person;
+
+      const pIdx = state.persons.findIndex((p) => p.personId === savedPerson.personId);
+      if (pIdx === -1) {
+        state.persons.unshift(savedPerson);
+      } else {
+        state.persons[pIdx] = savedPerson;
+      }
+
+      let addedRecordsCount = 0;
+      if (recordsToCreate.length > 0) {
+        const syncRes = await API.syncFromLineAnalyzer({
+          personId: savedPerson.personId,
+          mergeMode: 'append',
+          records: recordsToCreate,
+          profileUpdates: {}
+        });
+        applyLineSyncToLocalState(savedPerson.personId, syncRes, {});
+        addedRecordsCount = syncRes.addedRecords.length;
+      }
+
+      let addedRelationsCount = 0;
+      for (let i = 0; i < relationsToCreate.length; i++) {
+        const rel = relationsToCreate[i];
+        const edgeRes = await API.saveEdge({
+          sourcePersonId: savedPerson.personId,
+          targetPersonId: rel.targetPersonId,
+          relationLabel: rel.relationLabel
+        });
+        const savedEdge = edgeRes.edge;
+        const eIdx = state.edges.findIndex((e) => e.edgeId === savedEdge.edgeId);
+        if (eIdx === -1) {
+          state.edges.push(savedEdge);
+        } else {
+          state.edges[eIdx] = savedEdge;
+        }
+        addedRelationsCount++;
+      }
+
+      // 確保人物的 updatedAt 更新為今日 YYYY-MM-DD
+      const finalIdx = state.persons.findIndex((p) => p.personId === savedPerson.personId);
+      if (finalIdx !== -1) {
+        state.persons[finalIdx].updatedAt = todayStr;
+      }
+
+      persistCache();
+      updateDatalists();
+      closeModal('modal-json-import');
+
+      const parts = [];
+      if (!isUpdate) parts.push(`建立「${savedPerson.name}」`);
+      if (updatedFieldCount > 0) parts.push(`更新 ${updatedFieldCount} 個欄位`);
+      if (addedDatesCount > 0) parts.push(`新增 ${addedDatesCount} 個重要日期`);
+      if (addedRecordsCount > 0) parts.push(`寫入 ${addedRecordsCount} 筆紀錄`);
+      if (addedRelationsCount > 0) parts.push(`建立 ${addedRelationsCount} 條連線`);
+      showToast(
+        `${parts.join('、') || '已完成匯入'}${personRes.synced ? '並同步雲端！' : '（已存於本地）'}`,
+        'success'
+      );
+
+      openPersonDossier(savedPerson.personId, 'view');
+    } catch (err) {
+      showToast(err.message || '匯入寫入失敗', 'error');
+    } finally {
+      btn.disabled = false;
+    }
   }
 
   /* ==================== Initialization ==================== */

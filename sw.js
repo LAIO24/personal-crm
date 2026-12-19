@@ -1,10 +1,11 @@
-const CACHE_NAME = 'personal-crm-v8';
+const CACHE_NAME = 'personal-crm-v9';
 const STATIC_ASSETS = [
   './',
   './styles.css',
   './api.js',
   './graph.js',
   './line-analyzer.js',
+  './json-importer.js',
   './app.js',
   './manifest.json'
 ];
