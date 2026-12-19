@@ -2206,9 +2206,117 @@
       });
     }
 
+    renderLineDateEventsList();
     renderLineProfileSuggestionsList();
     renderLineExtractedIntelList();
     updateLineSaveButtonsVisibility();
+  }
+
+  function renderLineDateEventsList() {
+    const wrap = $('line-result-date-events-wrap');
+    const listEl = $('line-result-date-events');
+    if (!wrap || !listEl) return;
+
+    const res = state.lineAnalyzer.result;
+    const events = (res && Array.isArray(res.dateEvents) ? res.dateEvents : []);
+    if (events.length === 0) {
+      wrap.classList.add('hidden');
+      listEl.innerHTML = '';
+      return;
+    }
+
+    const catLabels = {
+      self_birthday: '🎂 對象本人生日',
+      other_birthday: '🎁 他人／寵物生日',
+      anniversary: '💐 週年紀念',
+      event: '📌 一次性事件'
+    };
+
+    wrap.classList.remove('hidden');
+    listEl.innerHTML = events
+      .map((ev, idx) => {
+        const badges = [`<span class="date-event-pill">${catLabels[ev.category] || '📅 重要日期'}</span>`];
+        if (ev.isLunar) {
+          badges.push('<span class="date-event-pill is-warn">🌙 農曆</span>');
+        }
+        if (ev.dateStatus === 'estimated') {
+          badges.push('<span class="date-event-pill is-warn">⚠️ 推估待確認</span>');
+        } else if (ev.dateStatus === 'relative_unknown') {
+          badges.push('<span class="date-event-pill is-warn">❓ 缺基準日待確認</span>');
+        }
+        const showYearInput = ev.targetDest === 'birthday';
+        return `
+          <div class="date-event-extract-row" data-de-idx="${idx}">
+            <div class="date-event-controls">
+              <div class="date-event-badges">
+                <label class="checkbox-inline">
+                  <input type="checkbox" class="chk-de-selected" data-idx="${idx}" ${ev.selected ? 'checked' : ''}>
+                  <span>歸檔</span>
+                </label>
+                ${badges.join('')}
+              </div>
+              <select class="select-control select-sm sel-de-dest" data-idx="${idx}" style="padding:3px 8px;font-size:0.78rem;">
+                <option value="birthday" ${ev.targetDest === 'birthday' ? 'selected' : ''}>寫入：對象本人生日</option>
+                <option value="custom_date" ${ev.targetDest === 'custom_date' ? 'selected' : ''}>加入：自訂重要日期</option>
+                <option value="interaction" ${ev.targetDest === 'interaction' ? 'selected' : ''}>寫入：互動紀錄區</option>
+                <option value="intel" ${ev.targetDest === 'intel' ? 'selected' : ''}>寫入：其他情報區</option>
+              </select>
+            </div>
+            <div class="date-event-inputs-row ${showYearInput ? 'has-year' : ''}">
+              <input type="text" class="form-control inp-de-date" data-idx="${idx}" value="${escapeHtml(ev.date)}" placeholder="MM-DD 或 YYYY-MM-DD">
+              ${
+                showYearInput
+                  ? `<input type="text" class="form-control inp-de-year" data-idx="${idx}" value="${escapeHtml(ev.yearIfKnown)}" placeholder="出生年(選填)">`
+                  : ''
+              }
+              <input type="text" class="form-control inp-de-label" data-idx="${idx}" value="${escapeHtml(ev.label)}" placeholder="事件名稱（例如：老婆生日（小美））">
+            </div>
+            ${ev.rawQuote ? `<div class="date-event-quote">💬 原文：「${escapeHtml(ev.rawQuote)}」</div>` : ''}
+            <label class="checkbox-inline" style="font-size:0.78rem;">
+              <input type="checkbox" class="chk-de-meetup" data-idx="${idx}" ${ev.addToNextMeetup ? 'checked' : ''}>
+              <span>📌 同時加入「下次見面必聊提醒」</span>
+            </label>
+          </div>
+        `;
+      })
+      .join('');
+
+    listEl.querySelectorAll('.chk-de-selected').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        events[Number(chk.dataset.idx)].selected = chk.checked;
+      });
+    });
+
+    listEl.querySelectorAll('.sel-de-dest').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        events[Number(sel.dataset.idx)].targetDest = sel.value;
+        renderLineDateEventsList();
+      });
+    });
+
+    listEl.querySelectorAll('.inp-de-date').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        events[Number(inp.dataset.idx)].date = inp.value;
+      });
+    });
+
+    listEl.querySelectorAll('.inp-de-year').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        events[Number(inp.dataset.idx)].yearIfKnown = inp.value;
+      });
+    });
+
+    listEl.querySelectorAll('.inp-de-label').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        events[Number(inp.dataset.idx)].label = inp.value;
+      });
+    });
+
+    listEl.querySelectorAll('.chk-de-meetup').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        events[Number(chk.dataset.idx)].addToNextMeetup = chk.checked;
+      });
+    });
   }
 
   function renderLineProfileSuggestionsList() {
@@ -2461,7 +2569,136 @@
       }
     });
 
-    return { selectedRecords, profileUpdates };
+    // 處理 dateEvents 勾選歸檔
+    let birthdayUpdate = null;
+    const customDatesToAdd = [];
+    (res.dateEvents || []).forEach((ev) => {
+      if (!ev || !ev.selected) return;
+      const dateStr = String(ev.date || '').trim();
+      const label = String(ev.label || '').trim() || '重要日期';
+      const rawQuote = String(ev.rawQuote || '').trim();
+      const isFullDate = /^\d{4}-\d{2}-\d{2}$/.test(dateStr);
+      const isMdDate = /^\d{2}-\d{2}$/.test(dateStr);
+
+      if (ev.addToNextMeetup) {
+        const reminderLine = dateStr ? `[${dateStr}] ${label}` : label;
+        const curRem = String(profileUpdates.nextMeetupReminder || '').trim();
+        if (!curRem) {
+          profileUpdates.nextMeetupReminder = reminderLine;
+        } else if (!curRem.includes(reminderLine)) {
+          profileUpdates.nextMeetupReminder = `${curRem}\n${reminderLine}`;
+        }
+      }
+
+      if (ev.targetDest === 'birthday') {
+        const nextBday = {};
+        const yearStr = String(ev.yearIfKnown || '').trim();
+        if (/^\d{4}$/.test(yearStr)) {
+          nextBday.bdayYear = yearStr;
+        }
+        if (isFullDate) {
+          const [y, m, d] = dateStr.split('-');
+          if (!nextBday.bdayYear) nextBday.bdayYear = y;
+          nextBday.bdayMonth = m;
+          nextBday.bdayDay = d;
+        } else if (isMdDate) {
+          const [m, d] = dateStr.split('-');
+          nextBday.bdayMonth = m;
+          nextBday.bdayDay = d;
+        }
+        if (nextBday.bdayYear || nextBday.bdayMonth || nextBday.bdayDay) {
+          birthdayUpdate = nextBday;
+        }
+      } else if (ev.targetDest === 'custom_date') {
+        const finalLabel = ev.isLunar && !label.includes('農曆') ? `${label}（農曆）` : label;
+        customDatesToAdd.push({
+          hasYear: isFullDate,
+          dateStr,
+          label: finalLabel
+        });
+      } else {
+        const rType = ev.targetDest === 'interaction' ? 'interaction' : 'intel';
+        const parts = [label];
+        if (dateStr && !isFullDate) parts.push(`（${dateStr}）`);
+        if (ev.isLunar && !label.includes('農曆')) parts.push('（農曆）');
+        if (ev.dateStatus === 'estimated') parts.push('（推估待確認）');
+        if (ev.dateStatus === 'relative_unknown') parts.push('（缺基準日待確認）');
+        if (rawQuote) parts.push(`｜原文：${rawQuote}`);
+        selectedRecords.push({
+          recordType: rType,
+          hasDate: isFullDate,
+          dateStr: isFullDate ? dateStr : '',
+          content: parts.join('')
+        });
+      }
+    });
+
+    return { selectedRecords, profileUpdates, birthdayUpdate, customDatesToAdd };
+  }
+
+  async function applyDateAndProfileUpdatesViaSavePerson(
+    person,
+    profileUpdates,
+    birthdayUpdate,
+    customDatesToAdd
+  ) {
+    const merged = { ...person };
+    Object.keys(profileUpdates || {}).forEach((field) => {
+      const incoming = String(profileUpdates[field] || '').trim();
+      if (!incoming) return;
+      const current = String(merged[field] || '').trim();
+      if (!current) {
+        merged[field] = incoming;
+      } else if (!current.includes(incoming)) {
+        merged[field] = `${current}\n${incoming}`;
+      }
+    });
+
+    if (birthdayUpdate) {
+      if (birthdayUpdate.bdayYear) merged.bdayYear = birthdayUpdate.bdayYear;
+      if (birthdayUpdate.bdayMonth) merged.bdayMonth = birthdayUpdate.bdayMonth;
+      if (birthdayUpdate.bdayDay) merged.bdayDay = birthdayUpdate.bdayDay;
+    }
+
+    let addedDatesCount = 0;
+    if (Array.isArray(customDatesToAdd) && customDatesToAdd.length > 0) {
+      let existingDates = [];
+      try {
+        const parsed = JSON.parse(merged.customDatesJson || '[]');
+        if (Array.isArray(parsed)) existingDates = parsed;
+      } catch (e) {
+        existingDates = [];
+      }
+      const seen = new Set(
+        existingDates.map(
+          (d) =>
+            `${String((d && d.dateStr) || '').trim().toLowerCase()}|${String(
+              (d && d.label) || ''
+            )
+              .trim()
+              .toLowerCase()}`
+        )
+      );
+      customDatesToAdd.forEach((d) => {
+        const k = `${String(d.dateStr || '').trim().toLowerCase()}|${String(d.label || '')
+          .trim()
+          .toLowerCase()}`;
+        if (seen.has(k)) return;
+        seen.add(k);
+        existingDates.push({
+          id: API.generateLocalId('cd'),
+          hasYear: Boolean(d.hasYear),
+          dateStr: d.dateStr,
+          label: d.label
+        });
+        addedDatesCount++;
+      });
+      merged.customDatesJson = JSON.stringify(existingDates);
+    }
+
+    merged.updatedAt = API.getTodayDateStr();
+    const res = await API.savePerson(merged);
+    return { savedPerson: res.person, synced: res.synced, addedDatesCount };
   }
 
   function applyLineSyncToLocalState(personId, syncRes, fallbackProfileUpdates) {
@@ -2504,32 +2741,72 @@
     const personId = getActiveTargetIdForLine();
     if (!personId) return;
 
-    const { selectedRecords, profileUpdates } = gatherSelectedLineUpdates();
-    if (selectedRecords.length === 0 && Object.keys(profileUpdates).length === 0) {
-      showToast('請至少勾選一筆新情報或檔案更新欄位', 'warn');
+    const { selectedRecords, profileUpdates, birthdayUpdate, customDatesToAdd } =
+      gatherSelectedLineUpdates();
+    const hasDateUpdates = Boolean(birthdayUpdate) || customDatesToAdd.length > 0;
+    if (
+      selectedRecords.length === 0 &&
+      Object.keys(profileUpdates).length === 0 &&
+      !hasDateUpdates
+    ) {
+      showToast('請至少勾選一筆日期事件、新情報或檔案更新欄位', 'warn');
       return;
     }
 
     const btn = $('btn-line-save-locked');
     btn.disabled = true;
     try {
-      const syncRes = await API.syncFromLineAnalyzer({
-        personId,
-        mergeMode: 'append',
-        records: selectedRecords,
-        profileUpdates
-      });
-      applyLineSyncToLocalState(personId, syncRes, profileUpdates);
+      let synced = false;
+      let addedDatesCount = 0;
+      let recCount = 0;
       const fieldCount = Object.keys(profileUpdates).length;
-      const recCount = syncRes.addedRecords.length;
+
+      if (hasDateUpdates) {
+        const curPerson = state.persons.find((p) => p.personId === personId);
+        if (!curPerson) throw new Error('找不到目前人物檔案');
+        const saveRes = await applyDateAndProfileUpdatesViaSavePerson(
+          curPerson,
+          profileUpdates,
+          birthdayUpdate,
+          customDatesToAdd
+        );
+        const pIdx = state.persons.findIndex((p) => p.personId === personId);
+        if (pIdx !== -1) state.persons[pIdx] = saveRes.savedPerson;
+        synced = saveRes.synced;
+        addedDatesCount = saveRes.addedDatesCount;
+
+        if (selectedRecords.length > 0) {
+          const syncRes = await API.syncFromLineAnalyzer({
+            personId,
+            mergeMode: 'append',
+            records: selectedRecords,
+            profileUpdates: {}
+          });
+          applyLineSyncToLocalState(personId, syncRes, {});
+          synced = synced || syncRes.synced;
+          recCount = syncRes.addedRecords.length;
+        } else {
+          persistCache();
+        }
+      } else {
+        const syncRes = await API.syncFromLineAnalyzer({
+          personId,
+          mergeMode: 'append',
+          records: selectedRecords,
+          profileUpdates
+        });
+        applyLineSyncToLocalState(personId, syncRes, profileUpdates);
+        synced = syncRes.synced;
+        recCount = syncRes.addedRecords.length;
+      }
+
       const summaryParts = [];
+      if (birthdayUpdate) summaryParts.push('更新生日');
+      if (addedDatesCount > 0) summaryParts.push(`新增 ${addedDatesCount} 個重要日期`);
       if (fieldCount > 0) summaryParts.push(`更新 ${fieldCount} 個檔案欄位`);
       if (recCount > 0) summaryParts.push(`新增 ${recCount} 筆紀錄`);
       const summaryText = summaryParts.join('、') || '更新檔案';
-      showToast(
-        syncRes.synced ? `已${summaryText}並同步雲端！` : `已${summaryText}至本地檔案！`,
-        'success'
-      );
+      showToast(synced ? `已${summaryText}並同步雲端！` : `已${summaryText}至本地檔案！`, 'success');
       openPersonDossier(personId, 'view');
     } catch (err) {
       showToast(err.message || '儲存情報失敗', 'error');
@@ -2539,11 +2816,17 @@
   }
 
   function openLineClassifyModal() {
-    const { selectedRecords, profileUpdates } = gatherSelectedLineUpdates();
+    const { selectedRecords, profileUpdates, birthdayUpdate, customDatesToAdd } =
+      gatherSelectedLineUpdates();
     const sug = profileUpdates || {};
 
-    if (selectedRecords.length === 0 && Object.keys(sug).length === 0) {
-      showToast('請至少勾選一筆人物欄位更新或補充紀錄', 'warn');
+    if (
+      selectedRecords.length === 0 &&
+      Object.keys(sug).length === 0 &&
+      !birthdayUpdate &&
+      customDatesToAdd.length === 0
+    ) {
+      showToast('請至少勾選一筆日期事件、人物欄位更新或補充紀錄', 'warn');
       return;
     }
 
@@ -2625,24 +2908,57 @@
       return;
     }
 
-    const { selectedRecords, profileUpdates } = gatherSelectedLineUpdates();
+    const { selectedRecords, profileUpdates, birthdayUpdate, customDatesToAdd } =
+      gatherSelectedLineUpdates();
     const mergeProfile = $('checkbox-classify-merge-profile').checked;
     const finalUpdates = mergeProfile ? profileUpdates : {};
+    const hasDateUpdates = Boolean(birthdayUpdate) || customDatesToAdd.length > 0;
 
     const btn = $('btn-confirm-classify-existing');
     btn.disabled = true;
     try {
-      const syncRes = await API.syncFromLineAnalyzer({
-        personId,
-        mergeMode: 'append',
-        records: selectedRecords,
-        profileUpdates: finalUpdates
-      });
-      applyLineSyncToLocalState(personId, syncRes, finalUpdates);
+      let addedDatesCount = 0;
+      let recCount = 0;
+      if (hasDateUpdates) {
+        const curPerson = state.persons.find((p) => p.personId === personId);
+        if (!curPerson) throw new Error('找不到選擇的聯絡人');
+        const saveRes = await applyDateAndProfileUpdatesViaSavePerson(
+          curPerson,
+          finalUpdates,
+          birthdayUpdate,
+          customDatesToAdd
+        );
+        const pIdx = state.persons.findIndex((p) => p.personId === personId);
+        if (pIdx !== -1) state.persons[pIdx] = saveRes.savedPerson;
+        addedDatesCount = saveRes.addedDatesCount;
+        if (selectedRecords.length > 0) {
+          const syncRes = await API.syncFromLineAnalyzer({
+            personId,
+            mergeMode: 'append',
+            records: selectedRecords,
+            profileUpdates: {}
+          });
+          applyLineSyncToLocalState(personId, syncRes, {});
+          recCount = syncRes.addedRecords.length;
+        } else {
+          persistCache();
+        }
+      } else {
+        const syncRes = await API.syncFromLineAnalyzer({
+          personId,
+          mergeMode: 'append',
+          records: selectedRecords,
+          profileUpdates: finalUpdates
+        });
+        applyLineSyncToLocalState(personId, syncRes, finalUpdates);
+        recCount = syncRes.addedRecords.length;
+      }
+
       closeModal('modal-line-classify');
       const fieldCount = Object.keys(finalUpdates).length;
-      const recCount = syncRes.addedRecords.length;
       const parts = [];
+      if (birthdayUpdate) parts.push('更新生日');
+      if (addedDatesCount > 0) parts.push(`新增 ${addedDatesCount} 個重要日期`);
       if (fieldCount > 0) parts.push(`寫入 ${fieldCount} 個檔案欄位`);
       if (recCount > 0) parts.push(`新增 ${recCount} 筆紀錄`);
       showToast(`已成功歸類並${parts.join('、') || '更新聯絡人檔案'}！`, 'success');
@@ -2666,6 +2982,14 @@
     const isCoreNetwork = $('classify-new-core').checked;
     const isUnfamiliar = closeness === '不熟';
     const newPersonId = API.generateLocalId('p');
+    const { selectedRecords, birthdayUpdate, customDatesToAdd } = gatherSelectedLineUpdates();
+
+    const newCustomDates = (customDatesToAdd || []).map((d) => ({
+      id: API.generateLocalId('cd'),
+      hasYear: Boolean(d.hasYear),
+      dateStr: d.dateStr,
+      label: d.label
+    }));
 
     const newPersonObj = API.normalizePerson({
       personId: newPersonId,
@@ -2677,6 +3001,10 @@
       company: $('classify-new-company').value.trim(),
       jobTitle: $('classify-new-job-title').value.trim(),
       region: $('classify-new-region').value.trim(),
+      bdayYear: (birthdayUpdate && birthdayUpdate.bdayYear) || '',
+      bdayMonth: (birthdayUpdate && birthdayUpdate.bdayMonth) || '',
+      bdayDay: (birthdayUpdate && birthdayUpdate.bdayDay) || '',
+      customDatesJson: JSON.stringify(newCustomDates),
       appearancePersonality: $('classify-new-appearance').value.trim(),
       communicationStyle: $('classify-new-style').value.trim(),
       nextMeetupReminder: $('classify-new-reminder').value.trim(),
@@ -2689,7 +3017,6 @@
       updatedAt: API.getTodayDateStr()
     });
 
-    const { selectedRecords } = gatherSelectedLineUpdates();
     const btn = $('btn-confirm-classify-new');
     btn.disabled = true;
 
@@ -4001,6 +4328,11 @@
       }
     }
 
+    $('json-import-manual-closeness').value = '不熟';
+    $('json-import-manual-core').checked = false;
+    $('json-import-manual-met-occasion').value = '';
+    $('json-import-new-name').value = parsed.personFields.name || '';
+
     rebuildJsonImportPlan();
     $('json-import-step-input').classList.add('hidden');
     $('json-import-step-preview').classList.remove('hidden');
@@ -4076,6 +4408,18 @@
       if (!inpName.value.trim() && parsed.personFields.name) {
         inpName.value = parsed.personFields.name;
       }
+    }
+
+    const isSocialPostMissingCloseness =
+      parsed.sourceType === 'social_posts' && !('closeness' in parsed.personFields);
+    const shouldShowManualMeta =
+      (!isLocked && targetMode === 'create') ||
+      (isSocialPostMissingCloseness && (!targetPerson || !targetPerson.closeness));
+    $('json-import-manual-meta-wrap').classList.toggle('hidden', !shouldShowManualMeta);
+    if (isSocialPostMissingCloseness && !matchReason && !isLocked) {
+      matchNotice.textContent =
+        '📱 社群貼文萃取模式（僅更新貼文有提供的欄位，缺失欄位一律保留原值不動）';
+      matchNotice.className = 'json-import-match-notice is-matched';
     }
 
     // 1. 人物檔案欄位逐欄預覽
@@ -4300,7 +4644,9 @@
       : API.normalizePerson({
           personId: API.generateLocalId('p'),
           name: $('json-import-new-name').value.trim() || parsed.personFields.name || '',
-          closeness: '一般朋友',
+          closeness: $('json-import-manual-closeness').value || '不熟',
+          isCoreNetwork: $('json-import-manual-core').checked,
+          metOccasion: $('json-import-manual-met-occasion').value.trim(),
           updatedAt: API.getTodayDateStr()
         });
 
@@ -4312,6 +4658,30 @@
       updatedFieldCount,
       addedDatesCount
     } = IMPORTER.applyMergePlanToPerson(basePerson, plan, todayStr, API.generateLocalId);
+
+    const manualMetaVisible = !$('json-import-manual-meta-wrap').classList.contains('hidden');
+    if (manualMetaVisible) {
+      const closenessProvidedInPlan = plan.fields.some(
+        (f) => f.key === 'closeness' && f.checked && f.action !== 'skip'
+      );
+      if (!closenessProvidedInPlan) {
+        mergedPerson.closeness = $('json-import-manual-closeness').value || '不熟';
+        mergedPerson.isUnfamiliar = mergedPerson.closeness === '不熟';
+      }
+      const coreProvidedInPlan = plan.fields.some(
+        (f) => f.key === 'isCoreNetwork' && f.checked && f.action !== 'skip'
+      );
+      if (!coreProvidedInPlan && $('json-import-manual-core').checked) {
+        mergedPerson.isCoreNetwork = true;
+      }
+      const manualOccasion = $('json-import-manual-met-occasion').value.trim();
+      const occProvidedInPlan = plan.fields.some(
+        (f) => f.key === 'metOccasion' && f.checked && f.action !== 'skip'
+      );
+      if (manualOccasion && !occProvidedInPlan) {
+        mergedPerson.metOccasion = manualOccasion;
+      }
+    }
 
     if (!isUpdate) {
       const finalName = String(mergedPerson.name || '').trim() || $('json-import-new-name').value.trim();

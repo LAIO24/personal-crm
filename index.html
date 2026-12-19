@@ -608,6 +608,13 @@
               <div id="line-result-replies" class="replies-grid"></div>
             </div>
 
+            <div id="line-result-date-events-wrap" class="sub-section-block hidden">
+              <div class="label-with-toggle" style="margin-bottom:8px;">
+                <h3 class="sub-heading" style="margin:0;">📅 偵測到的重要日期與事件（勾選一鍵歸檔）</h3>
+              </div>
+              <div id="line-result-date-events" class="date-events-extract-list"></div>
+            </div>
+
             <div id="line-result-profile-suggestions-wrap" class="sub-section-block">
               <div class="label-with-toggle" style="margin-bottom:8px;">
                 <h3 class="sub-heading" style="margin:0;">🗂️ 自動歸位至人物檔案欄位（直接填入對應欄位）</h3>
@@ -1353,6 +1360,31 @@
             <div id="json-import-new-name-wrap" class="form-group hidden">
               <label for="json-import-new-name">新聯絡人姓名 <span class="required">*</span></label>
               <input type="text" id="json-import-new-name" class="form-control" placeholder="若 JSON 未填寫姓名，請於此輸入">
+            </div>
+            <div id="json-import-manual-meta-wrap" class="json-import-manual-meta hidden">
+              <div class="json-import-manual-meta-title">📝 補填關係與認識場合（JSON 未提供此資訊）</div>
+              <div class="json-import-manual-meta-grid">
+                <div class="form-group">
+                  <label for="json-import-manual-closeness">親近程度（預設：不熟）</label>
+                  <div class="btn-row" style="gap:6px;flex-wrap:nowrap;">
+                    <select id="json-import-manual-closeness" class="form-control">
+                      <option value="不熟" selected>不熟</option>
+                      <option value="點頭之交">點頭之交</option>
+                      <option value="一般朋友">一般朋友</option>
+                      <option value="好友">好友</option>
+                      <option value="摯友">摯友</option>
+                    </select>
+                    <label class="core-network-toggle-pill" style="white-space:nowrap;padding:6px 8px;">
+                      <input type="checkbox" id="json-import-manual-core">
+                      <span>⭐ 核心</span>
+                    </label>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="json-import-manual-met-occasion">認識場合（選填）</label>
+                  <input type="text" id="json-import-manual-met-occasion" class="form-control" placeholder="例如：IG 貼文認識、朋友介紹...">
+                </div>
+              </div>
             </div>
           </div>
 

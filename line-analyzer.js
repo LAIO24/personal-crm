@@ -254,8 +254,47 @@
     '【嚴格視覺排除與貼圖辨識規則】',
     '1. 絕對忽略聊天室背景圖（桌布插畫、卡通人物、照片）、主題裝飾與手機狀態列——這些皆為使用者本人的介面設定，嚴禁誤判為對方的喜好，也嚴禁誤判為「使用者或對方傳送的貼圖」。',
     '2. 辨識「真實貼圖」的強制標準：只有旁邊緊鄰著獨立時間戳記（如 14:25）或「已讀」字樣（或各通訊軟體對應的傳送時間／已讀標記）的圖案，才算真實傳送的貼圖。凡是周圍沒有獨立時間戳記、被氣泡部分遮擋、或出現在氣泡縫隙中的卡通／插畫圖案，100% 都是背景桌布，分析時必須完全無視，不得在任何分析或回覆建議中提及。',
-    '3. 僅能從左側對方實際說出的文字氣泡，或明確帶有時間戳記的對方傳送圖片／連結中萃取對方的喜好、禁忌與新情報；貼圖僅用於輔助判斷當下語氣，不可單憑貼圖角色推論對方喜好。'
+    '3. 僅能從左側對方實際說出的文字氣泡，或明確帶有時間戳記的對方傳送圖片／連結中萃取對方的喜好、禁忌與新情報；貼圖僅用於輔助判斷當下語氣，不可單憑貼圖角色推論對方喜好。',
+    '',
+    '【📅 有日期事件與紀念日重點萃取規則】',
+    '請仔細掃描對話文字（包含過往回憶、即將到來的計畫與閒聊提及），優先並獨立整理所有帶有明確或可推算日期的事件，涵蓋：',
+    '1. 對象本人生日（是否含出生年份；若僅提到年齡，可標註「推估年份待確認」）。',
+    '2. 周遭人物與寵物生日（例如：伴侶、配偶、父母、手足、小孩、親友、同事、寵物生日——必須明確寫出對象是誰，嚴禁誤記成目標聯絡人本人）。',
+    '3. 週年與紀念日（例如：結婚週年、交往紀念日、入職週年、領養寵物紀念日、開幕日、忌日）。',
+    '4. 一次性重要日期與約定（例如：聚餐見面日、婚禮、面試、考試、搬家、旅遊出國區間、開刀/回診、交稿/截止日）。',
+    '',
+    '【防誤判與日期分類規範】',
+    '- 區分「我」與「對方」的生日：右側氣泡（我）說「你生日快到了」是指對方；左側氣泡（對方）說「你生日快到了」是指使用者本人，後者不可記為對方生日。',
+    '- 訊息發送時間 ≠ 事件日期：對話氣泡旁的系統時間戳記或頂部狀態列日期僅代表發訊時間，不可直接當成事件日期；若截圖看不出訊息是哪一天發送的，不要硬算「下週三／明天」，改保留原文並標註 dateStatus: "relative_unknown"（待確認實際日期）。',
+    '- 區分重複週期：MD（每年重複，格式 MM-DD）用於生日、紀念日、週年、忌日；YMD（特定年月日，格式 YYYY-MM-DD）用於一次性約定、旅遊、考試、典禮、特定某一年發生的紀念起始日（若已知起始年可一併備註）。',
+    '- 農曆與不完整日期處理：若對話提到農曆日期（如「農曆八月十五」）或只有月份／模糊時段（如「下個月中」「射手座」），請原樣標記並加上（農曆）或（僅知月份／待確認），不可硬轉為國曆具體日。',
+    '- 禁止腦補與視覺雜訊干擾：背景圖案、節慶貼圖、手機狀態列日期或未提及的年份一律不可推測補齊。'
   ].join('\n');
+
+  const DATE_EXTRACTION_RULES = [
+    '【📅 有日期事件與紀念日重點萃取規則】',
+    '請仔細掃描對話文字（包含過往回憶、即將到來的計畫與閒聊提及），優先並獨立整理所有帶有明確或可推算日期的事件（對象本人生日、周遭人物與寵物生日、週年與紀念日、一次性重要日期與約定）。',
+    '- 區分「我」與「對方」的生日；周遭人物／寵物生日必須寫明對象，嚴禁誤記為目標聯絡人本人。',
+    '- 訊息發送時間 ≠ 事件日期；缺基準日不可硬算明天／下週，改標 dateStatus: "relative_unknown"。',
+    '- MD（MM-DD）為每年重複；YMD（YYYY-MM-DD）為特定年月日。',
+    '- 農曆與模糊日期原樣保留並加註（農曆）或（僅知月份／待確認），不可硬轉國曆或腦補年份。'
+  ].join('\n');
+
+  function getLocalDateWithWeekday(dateStrOverride) {
+    const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+    let dt;
+    if (dateStrOverride && /^\d{4}-\d{2}-\d{2}$/.test(String(dateStrOverride).trim())) {
+      const parts = String(dateStrOverride).trim().split('-').map(Number);
+      dt = new Date(parts[0], parts[1] - 1, parts[2]);
+    } else {
+      dt = new Date();
+    }
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const d = String(dt.getDate()).padStart(2, '0');
+    const w = weekdays[dt.getDay()];
+    return `${y}-${m}-${d}（週${w}）`;
+  }
 
   function formatBytes(bytes) {
     if (!bytes || bytes < 1024) return `${bytes || 0} B`;
@@ -355,6 +394,35 @@
     if (person.familyRelations) lines.push(`家庭與重要關係：${person.familyRelations}`);
     if (person.recentGoalsAndWorries) lines.push(`近期目標與煩惱：${person.recentGoalsAndWorries}`);
 
+    // 帶入現有生日與自訂重要日期清單，避免重複回報並提示標註「待確認更新」
+    const bdayParts = [];
+    if (person.bdayYear) bdayParts.push(`${person.bdayYear}年`);
+    if (person.bdayMonth) bdayParts.push(`${Number(person.bdayMonth)}月`);
+    if (person.bdayDay) bdayParts.push(`${Number(person.bdayDay)}日`);
+    if (bdayParts.length > 0) {
+      lines.push(`🎂 已記錄生日：${bdayParts.join('')}`);
+    }
+
+    let existingCustomDates = [];
+    if (person.customDatesJson) {
+      try {
+        const parsedDates = JSON.parse(person.customDatesJson);
+        if (Array.isArray(parsedDates)) {
+          existingCustomDates = parsedDates.filter((d) => d && (d.dateStr || d.label));
+        }
+      } catch (e) {
+        existingCustomDates = [];
+      }
+    }
+    if (existingCustomDates.length > 0) {
+      lines.push('📅 已記錄的重要日期清單（請勿重複回報相同項目；若發現矛盾或更精確資訊如補齊出生年份，請標註「待確認更新」）：');
+      existingCustomDates.forEach((d) => {
+        lines.push(`- [${d.dateStr || '未指定'}] ${d.label || ''}`.trim());
+      });
+    } else if (bdayParts.length > 0) {
+      lines.push('（提示：請勿重複回報已記錄的生日；若發現矛盾或補齊出生年份，請標註「待確認更新」。）');
+    }
+
     // 取最近 5 筆互動與其他情報紀錄
     const recentRecs = (records || []).slice(0, 5);
     if (recentRecs.length > 0) {
@@ -375,14 +443,14 @@
     const chatText = String(options.chatText || '').trim();
     const scenario = String(options.scenario || '').trim();
     const forApiJson = Boolean(options.forApiJson);
-    const todayStr = options.todayStr || new Date().toISOString().slice(0, 10);
+    const todayAnchor = getLocalDateWithWeekday(options.todayStr);
 
     const personContext = formatPersonContext(person, records);
 
     const sections = [];
 
     if (!forApiJson) {
-      // 模式 B 複製範本：完整放入相同之通用判讀與嚴格視覺排除規則
+      // 模式 B 複製範本：完整放入相同之通用判讀、視覺排除與日期萃取規則
       sections.push(SYSTEM_INSTRUCTION_RULES, '');
     }
 
@@ -396,7 +464,7 @@
       '',
       `【對話文字內容 / 補充說明】\n${chatText || (forApiJson ? '（無額外純文字，請直接讀取截圖中的對話氣泡）' : '（我會直接將通訊軟體截圖或對話一併貼給你分析）')}`,
       '',
-      `【今天日期】${todayStr}`
+      `【今天基準日期】${todayAnchor}（請一律以此本地日期與星期作為換算「明天／下週／下個月」等相對日期的基準）`
     );
 
     if (forApiJson) {
@@ -411,6 +479,20 @@
         '    { "tone": "幽默輕鬆", "message": "可直接複製貼上發送的回覆訊息", "reason": "為什麼這樣回" },',
         '    { "tone": "理性得體", "message": "可直接複製貼上發送的回覆訊息", "reason": "為什麼這樣回" }',
         '  ],',
+        '  "dateEvents": [',
+        '    {',
+        '      "category": "self_birthday | other_birthday | anniversary | event",',
+        '      "isRecurring": true,',
+        '      "format": "MD | YMD",',
+        '      "date": "05-20",',
+        '      "yearIfKnown": "1995",',
+        '      "isLunar": false,',
+        '      "dateStatus": "exact | estimated | relative_unknown",',
+        '      "label": "老婆生日（小美）",',
+        '      "rawQuote": "我老婆 5/20 生日要帶她吃大餐",',
+        '      "suggestNextMeetup": false',
+        '    }',
+        '  ],',
         '  "profileSuggestions": {',
         '    "nickname": "", "company": "", "jobTitle": "", "region": "",',
         '    "appearancePersonality": "", "communicationStyle": "", "nextMeetupReminder": "",',
@@ -422,21 +504,23 @@
         '  ]',
         '}',
         '- replies 必須固定提供 3 種不同語氣的回覆。',
+        '- dateEvents 請獨立列出對話中所有新出現（或矛盾需「待確認更新」）的生日、周遭人物／寵物生日、紀念日、一次性約定事件；若無則回傳 `[]`。',
         '- **【重要分類規則 — 直接歸位至人物檔案欄位】**：凡是從左側對方訊息得知的暱稱、公司、職稱、地區、外貌性格、溝通風格、下次見面必聊／待辦提醒、飲食偏好與禁忌、興趣休閒、喜歡的事物／送禮線索、社交地雷、家庭關係、近期目標與煩惱，**一律直接精簡填入 `profileSuggestions` 對應欄位（若原檔案已有相同內容則不重複填；沒有新資訊就留空 ""），絕對不要重複塞進 `extractedIntel`**。',
-        '- `extractedIntel` 僅保留兩類：(1) 明確發生過的互動事件或具體約定（`recordType: "interaction"`, `hasDate: true`, `dateStr: "YYYY-MM-DD"`）；(2) 確實無法對應到上方 13 個欄位的零星背景補充（`recordType: "intel"`, `hasDate: false`）。若所有新資訊都已歸位至 `profileSuggestions`，`extractedIntel` 請直接回傳 `[]`。'
+        '- `extractedIntel` 僅保留兩類：(1) 明確發生過的互動事件或具體約定（`recordType: "interaction"`, `hasDate: true`, `dateStr: "YYYY-MM-DD"`）；(2) 確實無法對應到上方 13 個欄位的零星背景補充（`recordType: "intel"`, `hasDate: false`）。若所有新資訊都已歸位至 `profileSuggestions` 與 `dateEvents`，`extractedIntel` 請直接回傳 `[]`。'
       );
     } else {
       sections.push(
         '',
-        '【請依以下三個部分輸出分析結果】',
+        '【請依以下四個部分輸出分析結果】',
         '1. **對方情緒與潛台詞分析**：結合上述背景與溝通風格，說明對方目前心情、互動意願與隱藏顧慮。',
         '2. **3 種不同語氣的建議回覆**（請給可直接複製傳送的訊息）：',
         '   - 語氣一：溫和親切',
         '   - 語氣二：幽默輕鬆',
         '   - 語氣三：理性得體',
-        '3. **依人物檔案欄位自動分類整理**：僅根據左側對方明確文字訊息或帶時間戳記之對方內容（嚴禁將背景桌布插畫當作情報），將本次對話得知的新資訊直接分類到以下欄位名稱（沒有的省略）：暱稱、公司、職稱、地區、外貌性格、溝通風格與偏好、下次見面必聊／待辦提醒、飲食偏好與禁忌、興趣與休閒、喜歡的事物與送禮線索、社交地雷、家庭與重要關係、近期目標與煩惱；若有明確日期的事件或約定才另外條列為「互動紀錄」。',
+        '3. **📅 有日期事件與紀念日整理**：獨立列出對象本人生日、周遭人物／寵物生日（寫明對象）、週年紀念日與一次性約定；並註明是否為農曆、缺基準日（`relative_unknown`）或與已記錄日期衝突需「待確認更新」。',
+        '4. **依人物檔案欄位自動分類整理**：僅根據左側對方明確文字訊息或帶時間戳記之對方內容（嚴禁將背景桌布插畫當作情報），將本次對話得知的新資訊直接分類到以下欄位名稱（沒有的省略）：暱稱、公司、職稱、地區、外貌性格、溝通風格與偏好、下次見面必聊／待辦提醒、飲食偏好與禁忌、興趣與休閒、喜歡的事物與送禮線索、社交地雷、家庭與重要關係、近期目標與煩惱；若有明確日期的互動紀錄才另外條列。',
         '',
-        '【重要】請務必在回答最後面附上一份 ```json ... ``` 結構化區塊（將上述新資訊直接填入 `profileSuggestions` 對應欄位，不要重複放到 `extractedIntel`，方便 CRM 系統一鍵直接填入各欄位）：',
+        '【重要】請務必在回答最後面附上一份 ```json ... ``` 結構化區塊（含 `dateEvents` 與 `profileSuggestions`，方便 CRM 系統一鍵直接填入各欄位與重要日期）：',
         '```json',
         '{',
         '  "moodAndSubtext": "情緒與潛台詞摘要",',
@@ -444,6 +528,20 @@
         '    { "tone": "溫和親切", "message": "...", "reason": "..." },',
         '    { "tone": "幽默輕鬆", "message": "...", "reason": "..." },',
         '    { "tone": "理性得體", "message": "...", "reason": "..." }',
+        '  ],',
+        '  "dateEvents": [',
+        '    {',
+        '      "category": "self_birthday | other_birthday | anniversary | event",',
+        '      "isRecurring": true,',
+        '      "format": "MD | YMD",',
+        '      "date": "05-20",',
+        '      "yearIfKnown": "",',
+        '      "isLunar": false,',
+        '      "dateStatus": "exact | estimated | relative_unknown",',
+        '      "label": "",',
+        '      "rawQuote": "",',
+        '      "suggestNextMeetup": false',
+        '    }',
         '  ],',
         '  "profileSuggestions": {',
         '    "nickname": "", "company": "", "jobTitle": "", "region": "",',
@@ -564,9 +662,68 @@
       });
     });
 
+    const VALID_CATEGORIES = ['self_birthday', 'other_birthday', 'anniversary', 'event'];
+    const VALID_STATUSES = ['exact', 'estimated', 'relative_unknown'];
+    const dateEvents = (Array.isArray(obj.dateEvents) ? obj.dateEvents : [])
+      .map((item, idx) => {
+        if (!item || typeof item !== 'object') return null;
+        const label = String(item.label || '').trim();
+        const date = String(item.date || '').trim();
+        const rawQuote = String(item.rawQuote || '').trim();
+        if (!label && !date && !rawQuote) return null;
+
+        const rawCat = String(item.category || '').trim().toLowerCase();
+        const category = VALID_CATEGORIES.includes(rawCat) ? rawCat : 'event';
+        const isRecurring =
+          typeof item.isRecurring === 'boolean'
+            ? item.isRecurring
+            : category !== 'event';
+        const rawFmt = String(item.format || '').trim().toUpperCase();
+        const format =
+          rawFmt === 'YMD' || rawFmt === 'MD'
+            ? rawFmt
+            : /^\d{4}-\d{2}-\d{2}$/.test(date)
+            ? 'YMD'
+            : 'MD';
+        const yearIfKnown = String(item.yearIfKnown || '').trim();
+        const isLunar = Boolean(item.isLunar) || /農曆/.test(date) || /農曆/.test(label);
+        const rawStatus = String(item.dateStatus || '').trim().toLowerCase();
+        const dateStatus = VALID_STATUSES.includes(rawStatus) ? rawStatus : 'exact';
+        const suggestNextMeetup = Boolean(item.suggestNextMeetup);
+
+        const isStandardDate = /^\d{4}-\d{2}-\d{2}$/.test(date) || /^\d{2}-\d{2}$/.test(date);
+        let targetDest;
+        if (isLunar || dateStatus === 'relative_unknown' || !isStandardDate) {
+          targetDest = 'intel';
+        } else if (category === 'self_birthday') {
+          targetDest = 'birthday';
+        } else {
+          targetDest = 'custom_date';
+        }
+
+        return {
+          id: `ai_de_${idx}_${Date.now()}`,
+          selected: true,
+          category,
+          isRecurring,
+          format,
+          date,
+          yearIfKnown,
+          isLunar,
+          dateStatus,
+          label: label || (category === 'self_birthday' ? '對象生日' : '重要日期'),
+          rawQuote,
+          suggestNextMeetup,
+          addToNextMeetup: suggestNextMeetup,
+          targetDest
+        };
+      })
+      .filter(Boolean);
+
     return {
       moodAndSubtext,
       replies,
+      dateEvents,
       extractedIntel,
       profileSuggestions
     };
@@ -780,8 +937,10 @@
     MAX_WIDTH,
     JPEG_QUALITY,
     SYSTEM_INSTRUCTION_RULES,
+    DATE_EXTRACTION_RULES,
     PROFILE_SUGGESTION_KEYS,
     PROFILE_FIELD_LABELS,
+    getLocalDateWithWeekday,
     resolveProfileFieldKey,
     inferProfileFieldFromContent,
     formatBytes,

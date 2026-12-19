@@ -428,6 +428,7 @@
 
     return {
       schema: obj.schema || 'crm_import_v1',
+      sourceType: String(obj.sourceType || '').trim(),
       personFields,
       customDates,
       relations,
@@ -767,7 +768,9 @@
     });
 
     merged.customDatesJson = JSON.stringify(nextDates);
-    merged.closeness = String(merged.closeness || '一般朋友').trim() || '一般朋友';
+    if (!merged.closeness) {
+      merged.closeness = '一般朋友';
+    }
     merged.isUnfamiliar = merged.closeness === '不熟';
     merged.updatedAt = todayStr;
 

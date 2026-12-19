@@ -3117,3 +3117,105 @@ textarea.form-control {
   background: #e2e8f0;
   color: #475569;
 }
+
+.json-import-manual-meta {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+}
+
+.json-import-manual-meta-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #1e40af;
+  margin-bottom: 8px;
+}
+
+.json-import-manual-meta-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+@media (min-width: 640px) {
+  .json-import-manual-meta-grid {
+    grid-template-columns: 1.15fr 1fr;
+  }
+}
+
+/* ==================== 對話分析：重要日期事件卡片 ==================== */
+.date-events-extract-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.date-event-extract-row {
+  border: 1px solid #f9a8d4;
+  background: #fdf2f8;
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.date-event-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.date-event-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.date-event-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: #fce7f3;
+  color: #9d174d;
+  white-space: nowrap;
+}
+
+.date-event-pill.is-warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.date-event-inputs-row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 8px;
+}
+
+.date-event-inputs-row.has-year {
+  grid-template-columns: 112px 86px 1fr;
+}
+
+@media (max-width: 560px) {
+  .date-event-inputs-row,
+  .date-event-inputs-row.has-year {
+    grid-template-columns: 1fr;
+  }
+}
+
+.date-event-quote {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.72);
+  border-left: 3px solid #ec4899;
+  padding: 4px 8px;
+  border-radius: 0 4px 4px 0;
+}
